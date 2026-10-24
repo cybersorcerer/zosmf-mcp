@@ -122,13 +122,14 @@ container-up: container-build
 	@set -a; . ./.env; set +a; \
 	test -n "$$JUMP_HOST" || { echo "JUMP_HOST is not set"; exit 1; }; \
 	test -n "$$MCP_API_KEY" || { echo "MCP_API_KEY is not set — generate one with: make apikey"; exit 1; }; \
+	for c in zosmf-tunnel zosmf-mcp; do container rm $$c >/dev/null 2>&1 || true; done; \
 	container run -d --name zosmf-tunnel \
 	  -v "$${JUMP_KEY:-./secrets/jump_key}:/key" \
 	  --entrypoint /usr/bin/ssh $(CONTAINER_IMAGE) \
 	  -N -D 0.0.0.0:1080 -i /key \
 	  -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
 	  -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new \
-	  -o BatchMode=yes "$$JUMP_HOST" >/dev/null; \
+	  -o BatchMode=yes "$$JUMP_HOST" >/dev/null || exit 1; \
 	sleep 3; \
 	TUNNEL_IP=$$(container ls | awk '/^zosmf-tunnel/{print $$6}' | cut -d/ -f1); \
 	test -n "$$TUNNEL_IP" || { echo "tunnel container is not running — check: container logs zosmf-tunnel"; exit 1; }; \
@@ -146,7 +147,7 @@ container-up: container-build
 	  -e MCP_API_KEY="$$MCP_API_KEY" \
 	  -e ZOSMF_PROXY=socks5://$$TUNNEL_IP:1080 \
 	  -p 8081:8081 \
-	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null; \
+	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null || exit 1; \
 	echo "MCP server listening on http://localhost:8081/mcp"
 
 # On a host that reaches z/OSMF itself there is nothing to tunnel: one
@@ -156,6 +157,7 @@ container-up-direct: container-build
 	@test -f .env || { echo ".env is missing — run: cp .env.example .env and fill it in"; exit 1; }
 	@set -a; . ./.env; set +a; \
 	test -n "$$MCP_API_KEY" || { echo "MCP_API_KEY is not set — generate one with: make apikey"; exit 1; }; \
+	container rm zosmf-mcp >/dev/null 2>&1 || true; \
 	ENVFILE=$$(mktemp -t zosmf-mcp-env); chmod 600 "$$ENVFILE"; \
 	trap 'rm -f "$$ENVFILE"' EXIT INT TERM; \
 	sed -E 's/^[[:space:]]*export[[:space:]]+//' .env | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' \
@@ -171,7 +173,7 @@ container-up-direct: container-build
 	  --env-file "$$ENVFILE" \
 	  -e MCP_API_KEY="$$MCP_API_KEY" \
 	  -p 8081:8081 \
-	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null; \
+	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null || exit 1; \
 	echo "MCP server listening on http://localhost:8081/mcp"
 
 # Each container is handled on its own: the direct setup has no tunnel, and

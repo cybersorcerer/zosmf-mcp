@@ -361,8 +361,9 @@ inside the tunnel container. When the jump host sleeps or drops off the
 network, the container keeps running — with the same IP, so the server needs
 no restart — and tries again every `JUMP_RETRY_SECONDS` seconds (default 60;
 set it in `.env`). Tool calls fail with a proxy error until the jump host is
-back. A failure is logged once, and again only when the message changes, so
-`container logs zosmf-tunnel` shows the cause without filling up.
+back. Each connect is logged as `tunnel connected to …`; a failure is logged
+once, and again only when the message changes, so `container logs
+zosmf-tunnel` shows the current state without filling up.
 
 ### The same steps without make
 

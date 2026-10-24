@@ -119,14 +119,18 @@ container-build:
 
 # The tunnel reconnects on its own: ssh runs in a loop, so a jump host that
 # sleeps or drops off the network costs a retry every JUMP_RETRY_SECONDS
-# (default 60), not the container. Each failure is logged once until the
-# message changes, so a long outage does not fill the log.
+# (default 60), not the container. Each connect is logged; a failure is
+# logged once until the message changes, so a long outage does not fill the log.
 export TUNNEL_LOOP := trap 'kill $$p 2>/dev/null; exit 0' TERM INT; last=; \
   while :; do \
+    rm -f /tmp/up; \
     ssh -N -D 0.0.0.0:1080 -i /key -o ConnectTimeout=10 \
       -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
       -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new \
-      -o BatchMode=yes "$$JUMP_HOST" 2>/tmp/ssh.err & p=$$!; wait $$p; \
+      -o BatchMode=yes -o PermitLocalCommand=yes \
+      -o "LocalCommand=echo tunnel connected to %r@%h; touch /tmp/up" \
+      "$$JUMP_HOST" 2>/tmp/ssh.err & p=$$!; wait $$p; \
+    [ -e /tmp/up ] && last=; \
     err=$$(cat /tmp/ssh.err); [ "$$err" = "$$last" ] || echo "$$err" >&2; last=$$err; \
     sleep "$$RETRY" & p=$$!; wait $$p; \
   done

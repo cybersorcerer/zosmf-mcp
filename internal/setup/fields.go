@@ -50,7 +50,7 @@ func ConfigFields() []Field {
 		},
 		{
 			ID: "host", YAMLKey: "host", Label: "z/OSMF base URL",
-			Help: "Including the scheme, for example https://zos.example.com:443",
+			Help: "For example https://zos.example.com:443; without a scheme, https:// is used",
 			Kind: KindString, Cardinality: One, Required: true,
 			Example: "https://zos.example.com:443", Group: "system",
 		},

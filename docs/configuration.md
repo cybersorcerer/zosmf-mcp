@@ -39,7 +39,7 @@ zosmf-mcp reads one YAML file. You rarely edit it by hand: `zosmf-mcp init confi
 
 | Flag | Purpose |
 | --- | --- |
-| `--name`, `--host`, `--user` | The required fields. `--host` needs `https://`. |
+| `--name`, `--host`, `--user` | The required fields. `--host` without a scheme gets `https://`. |
 | `--csi A,B`, `--zones A,B`, `--tso-account`, `--tso-proc`, … | The optional fields, one flag each. |
 | `--ssh-host`, `--ssh-user`, `--ssh-key-file`, `--zoau-path`, `--ssh-port` | The ZOAU group: once one of them is given, all but `--ssh-port` are required. |
 | `--file` | The configuration file. Default: the file the server would find, else `~/.config/smpe_ls/.smpe-zosmf.yaml`. |
@@ -96,7 +96,7 @@ transport:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | The name tool calls use as `system`. Upper and lower case do not matter. |
-| `host` | yes | The z/OSMF base URL, with `https://` (or `http://`), optionally with a port. |
+| `host` | yes | The z/OSMF base URL, optionally with a port. Without a scheme, as in Zowe profiles, `https://` is used; write `http://` explicitly. |
 | `port` | no | Appended to `host` when the URL carries no port. |
 | `user` | for password login | The z/OSMF user ID. |
 | `auth.password` | no | The password, normally as a `${VAR}` reference. Leave it out to use `ZOSMF_<SYSTEM>_PASSWORD` — see [Passwords](#passwords). |

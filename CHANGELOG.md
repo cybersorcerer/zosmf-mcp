@@ -27,6 +27,10 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   boundary, keeps its `resource_link` items and ends with a note that tells
   the model to narrow the request. Unbounded results could grow a client
   conversation until the client failed with "request body is not valid JSON".
+- **A host without a scheme gets `https://`**, as in Zowe profiles, instead
+  of failing every tool call. `http://` must be written explicitly.
+- **`make container-up` removes stopped containers** left from an earlier
+  run instead of failing on their names.
 
 ## [1.1.0] — 2026-10-11
 

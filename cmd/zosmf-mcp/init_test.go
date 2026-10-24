@@ -292,11 +292,12 @@ func TestInitConfigQuestionsIncludesTheZOAUGroup(t *testing.T) {
 	}
 }
 
-// A host without a scheme cannot be called; it must not reach the file.
-func TestInitConfigRejectsAHostWithoutScheme(t *testing.T) {
+// A host with a scheme other than http(s) cannot be called; it must not
+// reach the file.
+func TestInitConfigRejectsAHostWithAWrongScheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "conf.yaml")
 	code, _, errOut := run(t, false, "config", "--file", path,
-		"--name", "MAIN", "--host", "192.0.2.10", "--user", "IBMUSER")
+		"--name", "MAIN", "--host", "ftp://192.0.2.10", "--user", "IBMUSER")
 	if code != 2 || !strings.Contains(errOut, "https://192.0.2.10") {
 		t.Errorf("exit %d, stderr %q; want 2 and the https:// form", code, errOut)
 	}
@@ -305,9 +306,9 @@ func TestInitConfigRejectsAHostWithoutScheme(t *testing.T) {
 	}
 }
 
-func TestInitConfigCheckNamesASystemWithoutScheme(t *testing.T) {
+func TestInitConfigCheckNamesASystemWithAWrongScheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "conf.yaml")
-	_ = os.WriteFile(path, []byte("servers:\n  - name: MAIN\n    host: 192.0.2.10\n    port: 443\n    user: U\n"), 0o600)
+	_ = os.WriteFile(path, []byte("servers:\n  - name: MAIN\n    host: ftp://192.0.2.10\n    port: 443\n    user: U\n"), 0o600)
 	code, _, errOut := run(t, false, "config", "--file", path, "--check")
 	if code != 1 || !strings.Contains(errOut, "MAIN") || !strings.Contains(errOut, "https://") {
 		t.Errorf("exit %d, stderr %q; want 1 naming MAIN and the https:// form", code, errOut)

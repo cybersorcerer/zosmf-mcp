@@ -181,9 +181,9 @@ func TestWizardRequiredFieldIsAskedAgain(t *testing.T) {
 	}
 }
 
-func TestWizardAsksAgainForAHostWithoutScheme(t *testing.T) {
+func TestWizardAsksAgainForAHostWithAWrongScheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "c.yaml")
-	answers := append([]string{"n", "MAINT", "192.0.2.10"}, newSystem[2:]...)
+	answers := append([]string{"n", "MAINT", "ftp://192.0.2.10"}, newSystem[2:]...)
 	out := runWizard(t, path, true, lines(append(answers, "d")...))
 	if !strings.Contains(out, "https://192.0.2.10") {
 		t.Errorf("no hint at the https:// form:\n%s", out)
@@ -193,10 +193,20 @@ func TestWizardAsksAgainForAHostWithoutScheme(t *testing.T) {
 	}
 }
 
-// Enter keeps the current value — but not a host the client cannot call.
-func TestWizardDoesNotKeepAnExistingHostWithoutScheme(t *testing.T) {
+// A host without a scheme is taken as it is; https:// is added on loading.
+func TestWizardAcceptsAHostWithoutScheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "c.yaml")
-	_ = os.WriteFile(path, []byte("servers:\n  - name: MAIN\n    host: 192.0.2.10\n    user: U\n"), 0o600)
+	answers := append([]string{"n", "MAINT", "192.0.2.10:443"}, newSystem[3:]...)
+	out := runWizard(t, path, true, lines(append(answers, "d")...))
+	if strings.Contains(out, "is not a URL") || !strings.Contains(out, "host: 192.0.2.10:443") {
+		t.Errorf("the host without scheme was not taken:\n%s", out)
+	}
+}
+
+// Enter keeps the current value — but not a host the client cannot call.
+func TestWizardDoesNotKeepABrokenExistingHost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.yaml")
+	_ = os.WriteFile(path, []byte("servers:\n  - name: MAIN\n    host: ftp://192.0.2.10\n    user: U\n"), 0o600)
 	out := runWizard(t, path, true, lines(
 		"1",
 		"", "https://192.0.2.10:443", // Enter on the broken host is refused

@@ -8,6 +8,18 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Added
+
+- **`zosmf_get_spool_content` filters on the server**: `search`, `research`,
+  `case_sensitive`, `max_records` and `record_range` (X-IBM-Record-Range).
+
+### Changed
+
+- **Large tool results are no longer complete.** A JSON result above the cap,
+  e.g. `zosmf_list_jobs` over many jobs, is cut mid-document and no longer
+  parses. Applications that parse tool output should narrow the request
+  (owner, prefix, status) instead of relying on the full list.
+
 ### Fixed
 
 - **Every tool result is capped.** A result above twice
@@ -15,11 +27,6 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   boundary, keeps its `resource_link` items and ends with a note that tells
   the model to narrow the request. Unbounded results could grow a client
   conversation until the client failed with "request body is not valid JSON".
-
-### Added
-
-- **`zosmf_get_spool_content` filters on the server**: `search`, `research`,
-  `case_sensitive`, `max_records` and `record_range` (X-IBM-Record-Range).
 
 ## [1.1.0] — 2026-10-11
 

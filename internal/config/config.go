@@ -250,6 +250,8 @@ func (c *Config) normalize() {
 			s.SkipTLSVerify = true
 		}
 
+		s.Host = NormalizeHost(s.Host)
+
 		// port: → append to host URL if not already present
 		if s.Port != 0 {
 			host := s.Host

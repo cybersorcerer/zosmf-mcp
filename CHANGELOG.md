@@ -27,6 +27,13 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   boundary, keeps its `resource_link` items and ends with a note that tells
   the model to narrow the request. Unbounded results could grow a client
   conversation until the client failed with "request body is not valid JSON".
+- **The Apple container tunnel reconnects** when the jump host sleeps or is
+  unreachable, instead of exiting. `JUMP_RETRY_SECONDS` (default 60) sets the
+  interval; each connect is logged, a failure once until its message changes.
+- **A host without a scheme gets `https://`**, as in Zowe profiles, instead
+  of failing every tool call. `http://` must be written explicitly.
+- **`make container-up` removes stopped containers** left from an earlier
+  run instead of failing on their names.
 
 ## [1.1.0] — 2026-10-11
 

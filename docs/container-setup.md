@@ -356,6 +356,15 @@ make container-down    # stop and remove what is running
 `container-down` serves both setups: it stops the server and the tunnel
 individually, so it stays quiet on a host that never had a tunnel.
 
+Apple container has no restart policy, so `container-up` runs `ssh` in a loop
+inside the tunnel container. When the jump host sleeps or drops off the
+network, the container keeps running — with the same IP, so the server needs
+no restart — and tries again every `JUMP_RETRY_SECONDS` seconds (default 60;
+set it in `.env`). Tool calls fail with a proxy error until the jump host is
+back. Each connect is logged as `tunnel connected to …`; a failure is logged
+once, and again only when the message changes, so `container logs
+zosmf-tunnel` shows the current state without filling up.
+
 ### The same steps without make
 
 ```bash
@@ -363,7 +372,7 @@ individually, so it stays quiet on a host that never had a tunnel.
 container builder start
 container build --platform linux/arm64 -t zosmf-mcp:latest .
 
-# 2) Start the tunnel
+# 2) Start the tunnel (without the reconnect loop make adds)
 container run -d --name zosmf-tunnel \
   -v "$PWD/secrets/jump_key:/key" \
   --entrypoint /usr/bin/ssh zosmf-mcp:latest \
@@ -585,7 +594,9 @@ container exec zosmf-mcp ls -l /keys     # or: docker compose exec zosmf-mcp ls 
 
 **The tunnel container keeps restarting**
 Almost always the key. On Linux it must be owned by root with mode 600.
-`docker compose logs tunnel` shows OpenSSH's message.
+`docker compose logs tunnel` shows OpenSSH's message. On Apple container the
+container keeps running instead, and `container logs zosmf-tunnel` shows the
+message.
 
 **`401` from z/OSMF even though the variables are set**
 Wrong credentials, or the user is revoked on the target system. Since the

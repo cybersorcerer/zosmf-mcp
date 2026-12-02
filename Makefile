@@ -117,18 +117,36 @@ container-build:
 	if [ "$$BUILDER_WAS_RUNNING" -eq 0 ]; then container builder stop >/dev/null 2>&1 && echo "builder stopped again"; fi; \
 	exit $$RC
 
+# The tunnel reconnects on its own: ssh runs in a loop, so a jump host that
+# sleeps or drops off the network costs a retry every JUMP_RETRY_SECONDS
+# (default 60), not the container. Each connect is logged; a failure is
+# logged once until the message changes, so a long outage does not fill the log.
+export TUNNEL_LOOP := trap 'kill $$p 2>/dev/null; exit 0' TERM INT; last=; \
+  while :; do \
+    rm -f /tmp/up; \
+    ssh -N -D 0.0.0.0:1080 -i /key -o ConnectTimeout=10 \
+      -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+      -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new \
+      -o BatchMode=yes -o PermitLocalCommand=yes \
+      -o "LocalCommand=echo tunnel connected to %r@%h; touch /tmp/up" \
+      "$$JUMP_HOST" 2>/tmp/ssh.err & p=$$!; wait $$p; \
+    [ -e /tmp/up ] && last=; \
+    err=$$(cat /tmp/ssh.err); [ "$$err" = "$$last" ] || echo "$$err" >&2; last=$$err; \
+    sleep "$$RETRY" & p=$$!; wait $$p; \
+  done
+
 container-up: container-build
 	@test -f .env || { echo ".env is missing — run: cp .env.example .env and fill it in"; exit 1; }
 	@set -a; . ./.env; set +a; \
 	test -n "$$JUMP_HOST" || { echo "JUMP_HOST is not set"; exit 1; }; \
 	test -n "$$MCP_API_KEY" || { echo "MCP_API_KEY is not set — generate one with: make apikey"; exit 1; }; \
+	RETRY=$${JUMP_RETRY_SECONDS:-60}; \
+	case "$$RETRY" in ''|*[!0-9]*) echo "JUMP_RETRY_SECONDS must be a number of seconds"; exit 1;; esac; \
+	for c in zosmf-tunnel zosmf-mcp; do container rm $$c >/dev/null 2>&1 || true; done; \
 	container run -d --name zosmf-tunnel \
 	  -v "$${JUMP_KEY:-./secrets/jump_key}:/key" \
-	  --entrypoint /usr/bin/ssh $(CONTAINER_IMAGE) \
-	  -N -D 0.0.0.0:1080 -i /key \
-	  -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
-	  -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new \
-	  -o BatchMode=yes "$$JUMP_HOST" >/dev/null; \
+	  -e JUMP_HOST="$$JUMP_HOST" -e RETRY="$$RETRY" \
+	  --entrypoint /bin/sh $(CONTAINER_IMAGE) -c "$$TUNNEL_LOOP" >/dev/null || exit 1; \
 	sleep 3; \
 	TUNNEL_IP=$$(container ls | awk '/^zosmf-tunnel/{print $$6}' | cut -d/ -f1); \
 	test -n "$$TUNNEL_IP" || { echo "tunnel container is not running — check: container logs zosmf-tunnel"; exit 1; }; \
@@ -146,7 +164,7 @@ container-up: container-build
 	  -e MCP_API_KEY="$$MCP_API_KEY" \
 	  -e ZOSMF_PROXY=socks5://$$TUNNEL_IP:1080 \
 	  -p 8081:8081 \
-	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null; \
+	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null || exit 1; \
 	echo "MCP server listening on http://localhost:8081/mcp"
 
 # On a host that reaches z/OSMF itself there is nothing to tunnel: one
@@ -156,6 +174,7 @@ container-up-direct: container-build
 	@test -f .env || { echo ".env is missing — run: cp .env.example .env and fill it in"; exit 1; }
 	@set -a; . ./.env; set +a; \
 	test -n "$$MCP_API_KEY" || { echo "MCP_API_KEY is not set — generate one with: make apikey"; exit 1; }; \
+	container rm zosmf-mcp >/dev/null 2>&1 || true; \
 	ENVFILE=$$(mktemp -t zosmf-mcp-env); chmod 600 "$$ENVFILE"; \
 	trap 'rm -f "$$ENVFILE"' EXIT INT TERM; \
 	sed -E 's/^[[:space:]]*export[[:space:]]+//' .env | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' \
@@ -171,7 +190,7 @@ container-up-direct: container-build
 	  --env-file "$$ENVFILE" \
 	  -e MCP_API_KEY="$$MCP_API_KEY" \
 	  -p 8081:8081 \
-	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null; \
+	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null || exit 1; \
 	echo "MCP server listening on http://localhost:8081/mcp"
 
 # Each container is handled on its own: the direct setup has no tunnel, and

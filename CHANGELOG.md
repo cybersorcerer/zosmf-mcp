@@ -8,6 +8,11 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Added
+
+- **`zosmf_get_spool_content` filters on the server**: `search`, `research`,
+  `case_sensitive`, `max_records` and `record_range` (X-IBM-Record-Range).
+
 ## [1.1.0] — 2026-10-11
 
 ### Added

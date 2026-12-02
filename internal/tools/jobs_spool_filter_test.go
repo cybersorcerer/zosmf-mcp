@@ -76,3 +76,47 @@ func TestGetSpoolContentRejectsBadArguments(t *testing.T) {
 		}
 	}
 }
+
+// spoolSearchResult runs a search against a z/OSMF stub that answers with
+// the given X-IBM-Record-Range header ("" = none) and body, and returns the
+// tool's raw result text.
+func spoolSearchResult(t *testing.T, header, body string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if header != "" {
+			w.Header().Set("X-IBM-Record-Range", header)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	tool := NewGetSpoolContentTool(newToolTestClients(t, srv.URL), DefaultInlineMaxBytes)
+	args, _ := json.Marshal(map[string]any{
+		"system": "S0W1", "job_name": "J", "job_id": "JOB1", "file_id": 2, "search": "IEF",
+	})
+	res, err := tool.Execute(context.Background(), args)
+	if err != nil || res.IsError {
+		t.Fatalf("Execute: %v %+v", err, res)
+	}
+	return res.Content[0].Text
+}
+
+func TestGetSpoolContentSearchMatchInRecordZero(t *testing.T) {
+	got := spoolSearchResult(t, "0,3", "a\nb\nc\n")
+	for _, want := range []string{`"first_match":0`, `"found":true`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("result %s lacks %s", got, want)
+		}
+	}
+}
+
+func TestGetSpoolContentSearchEmptyWithoutHeader(t *testing.T) {
+	if got := spoolSearchResult(t, "", ""); !strings.Contains(got, `"found":false`) {
+		t.Errorf("empty search without header: %s", got)
+	}
+}
+
+func TestGetSpoolContentSearchUnparsableHeader(t *testing.T) {
+	if got := spoolSearchResult(t, "abc", "x\n"); !strings.Contains(got, `"found":true`) {
+		t.Errorf("unparsable header with content: %s", got)
+	}
+}

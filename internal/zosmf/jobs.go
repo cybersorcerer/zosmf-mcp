@@ -177,8 +177,8 @@ type SpoolReadOptions struct {
 type SpoolReadResult struct {
 	Content    string `json:"content"`
 	Found      bool   `json:"found"`
-	FirstMatch int    `json:"first_match,omitempty"`
-	NumRecords int    `json:"num_records,omitempty"`
+	FirstMatch int    `json:"first_match"`
+	NumRecords int    `json:"num_records"`
 }
 
 func (o SpoolReadOptions) IsZero() bool {
@@ -234,7 +234,7 @@ func (c *Client) GetJobFileContentEx(jobName, jobID string, fileID int, opts Spo
 		return nil, c.httpError(path, resp.StatusCode, body)
 	}
 
-	res := &SpoolReadResult{Content: string(body), Found: true}
+	res := &SpoolReadResult{Content: string(body), Found: len(body) > 0}
 	if rr := resp.Header.Get("X-IBM-Record-Range"); searching && rr != "" {
 		var p, n int
 		if _, err := fmt.Sscanf(rr, "%d,%d", &p, &n); err == nil {

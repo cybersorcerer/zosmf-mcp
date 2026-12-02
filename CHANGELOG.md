@@ -8,6 +8,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-02
+
 ### Added
 
 - **`zosmf_get_spool_content` filters on the server**: `search`, `research`,

@@ -195,6 +195,7 @@ func main() {
 	if useStdio {
 		server := mcp.NewServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
+		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
 		t := mcp.NewStdioTransport(logger)
 		logger.Println("starting stdio transport")
 		go func() {
@@ -209,6 +210,7 @@ func main() {
 	if useHTTP {
 		server := mcp.NewHTTPServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
+		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
 		addr := cfg.Transport.HTTP.Listen
 		if *listen != "" {
 			addr = *listen
@@ -233,6 +235,7 @@ func main() {
 	if useStreamableHTTP {
 		server := mcp.NewHTTPServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
+		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
 		addr := cfg.Transport.StreamableHTTP.Listen
 		if *listen != "" {
 			addr = *listen

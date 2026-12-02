@@ -13,12 +13,10 @@ import (
 // last line of defence, applied centrally to every tools/call response,
 // independent of what the individual tool does.
 
-// MaxResultTextBytes caps the text of one tools/call result (all content
-// items together). Tools that know their data (spool, datasets, USS files)
-// already switch to preview + resource_link at the configured
-// inline_max_bytes; this cap catches everything else: console and TSO
-// output, hardcopy log, list operations, SMP/E queries.
-const MaxResultTextBytes = 64 * 1024
+// The cap is set per server with SetMaxResultBytes (twice inline_max_bytes).
+// Tools that know their data (spool, datasets, USS files) already switch to
+// preview + resource_link at inline_max_bytes; this cap catches everything
+// else: console and TSO output, hardcopy log, list operations, SMP/E queries.
 
 // cutText shortens s to at most max bytes, at a line boundary when one lies
 // in the second half of the allowed range, and never inside a UTF-8 sequence.

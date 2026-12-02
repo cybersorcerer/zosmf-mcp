@@ -53,6 +53,8 @@ type Server struct {
 	resources ResourceProvider
 	logger    *log.Logger
 	httpMode  bool // when true, initialize resets state per-call (HTTP transport is session-aware)
+
+	maxResultBytes int // cap for one tools/call result; 0 = no cap
 }
 
 func NewServer(registry *ToolRegistry, logger *log.Logger) *Server {
@@ -76,6 +78,12 @@ func NewHTTPServer(registry *ToolRegistry, logger *log.Logger) *Server {
 // resources/* methods return method-not-found.
 func (s *Server) SetResourceProvider(p ResourceProvider) {
 	s.resources = p
+}
+
+// SetMaxResultBytes caps the text of every tools/call result at n bytes
+// (all content items together). n <= 0 disables the cap.
+func (s *Server) SetMaxResultBytes(n int) {
+	s.maxResultBytes = n
 }
 
 // HandleMessage is the main message dispatcher.
@@ -267,7 +275,7 @@ func (s *Server) handleToolsCall(ctx context.Context, msg *JSONRPCMessage) *JSON
 		status = "error"
 	}
 	rawSize := resultSize(result)
-	if GuardToolResult(result, MaxResultTextBytes) {
+	if s.maxResultBytes > 0 && GuardToolResult(result, s.maxResultBytes) {
 		s.logger.Printf("<-- tool %s result truncated: %d -> %d bytes", p.Name, rawSize, resultSize(result))
 	}
 	s.logger.Printf("<-- tool %s %s in %s (%d bytes)", p.Name, status, elapsed, resultSize(result))

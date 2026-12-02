@@ -10,7 +10,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Fixed
 
-- **Every tool result is capped.** A result above 64 KiB is cut at a line
+- **Every tool result is capped.** A result above twice
+  `resources.inline_max_bytes` (64 KiB by default) is cut at a line
   boundary, keeps its `resource_link` items and ends with a note that tells
   the model to narrow the request. Unbounded results could grow a client
   conversation until the client failed with "request body is not valid JSON".

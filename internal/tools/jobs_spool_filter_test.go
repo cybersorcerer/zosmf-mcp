@@ -61,9 +61,12 @@ func TestGetSpoolContentRejectsBadArguments(t *testing.T) {
 	tool := NewGetSpoolContentTool(newToolTestClients(t, srv.URL), DefaultInlineMaxBytes)
 
 	for name, extra := range map[string]map[string]any{
-		"both searches": {"search": "A", "research": "B"},
-		"bad range":     {"record_range": "10-"},
-		"range letters": {"record_range": "a,5"},
+		"both searches":        {"search": "A", "research": "B"},
+		"bad range":            {"record_range": "10-"},
+		"range letters":        {"record_range": "a,5"},
+		"case_sensitive alone": {"case_sensitive": true},
+		"max_records alone":    {"max_records": 5},
+		"max_records zero":     {"search": "A", "max_records": 0},
 	} {
 		a := map[string]any{"system": "S0W1", "job_name": "J", "job_id": "JOB1", "file_id": "2"}
 		for k, v := range extra {
@@ -73,6 +76,10 @@ func TestGetSpoolContentRejectsBadArguments(t *testing.T) {
 		res, _ := tool.Execute(context.Background(), args)
 		if !res.IsError {
 			t.Errorf("%s: expected error, got %+v", name, res)
+			continue
+		}
+		if strings.HasSuffix(name, "alone") && res.Content[0].Text != "case_sensitive and max_records require search or research" {
+			t.Errorf("%s: error text = %q", name, res.Content[0].Text)
 		}
 	}
 }

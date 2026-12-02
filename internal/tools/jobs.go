@@ -237,9 +237,9 @@ func (t *getSpoolContentTool) Definition() mcp.Tool {
 				"research": map[string]any{"type": "string",
 					"description": "Extended regular expression, e.g. 'ABEND|IEF142I'; return records starting at the first match."},
 				"case_sensitive": map[string]any{"type": "boolean",
-					"description": "Match search/research case-sensitively (default: case-insensitive)."},
+					"description": "Match search/research case-sensitively (default: case-insensitive). Requires search or research."},
 				"max_records": map[string]any{"type": "integer",
-					"description": "Maximum records returned with search/research (z/OSMF default 100)."},
+					"description": "Maximum records returned with search/research (z/OSMF default 100). Requires search or research."},
 				"record_range": map[string]any{"type": "string",
 					"description": "Records to read: 'SSS-EEE' (0-based, inclusive; EEE=0 means to the end) or 'SSS,NNN' (start, count). " +
 						"With search/research it limits the range searched."},
@@ -279,6 +279,12 @@ func (t *getSpoolContentTool) Execute(ctx context.Context, arguments json.RawMes
 		if _, err := fmt.Sscanf(strings.Trim(string(args.MaxRecords), `"`), "%d", &opts.MaxReturnSize); err != nil {
 			return mcp.ErrorResult("invalid max_records: " + err.Error()), nil
 		}
+		if opts.MaxReturnSize < 1 {
+			return mcp.ErrorResult("invalid max_records: must be a positive integer"), nil
+		}
+	}
+	if opts.Search == "" && opts.Research == "" && (opts.CaseSensitive || len(args.MaxRecords) > 0) {
+		return mcp.ErrorResult("case_sensitive and max_records require search or research"), nil
 	}
 	if opts.RecordRange != "" && !validRecordRange(opts.RecordRange) {
 		return mcp.ErrorResult("invalid record_range: use 'SSS-EEE' or 'SSS,NNN' with non-negative integers"), nil

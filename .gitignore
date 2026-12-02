@@ -41,3 +41,4 @@ docs/superpowers
 /graft/
 .ignore
 .mcp.json
+.trail/

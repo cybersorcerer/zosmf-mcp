@@ -266,6 +266,10 @@ func (s *Server) handleToolsCall(ctx context.Context, msg *JSONRPCMessage) *JSON
 	if result.IsError {
 		status = "error"
 	}
+	rawSize := resultSize(result)
+	if GuardToolResult(result, MaxResultTextBytes) {
+		s.logger.Printf("<-- tool %s result truncated: %d -> %d bytes", p.Name, rawSize, resultSize(result))
+	}
 	s.logger.Printf("<-- tool %s %s in %s (%d bytes)", p.Name, status, elapsed, resultSize(result))
 
 	resp, err := NewResponse(msg.ID, result)

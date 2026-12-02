@@ -8,6 +8,13 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Every tool result is capped.** A result above 64 KiB is cut at a line
+  boundary, keeps its `resource_link` items and ends with a note that tells
+  the model to narrow the request. Unbounded results could grow a client
+  conversation until the client failed with "request body is not valid JSON".
+
 ### Added
 
 - **`zosmf_get_spool_content` filters on the server**: `search`, `research`,

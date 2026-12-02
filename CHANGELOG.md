@@ -8,6 +8,11 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Added
+
+- **`make build-all` builds `linux-arm64`**, so the release carries a binary
+  for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
+
 ## [1.2.0] — 2026-12-02
 
 ### Added

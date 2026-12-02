@@ -122,6 +122,44 @@ func TestGetSpoolContentSearchEmptyWithoutHeader(t *testing.T) {
 	}
 }
 
+func TestGetSpoolContentLargeSearchKeepsMetadata(t *testing.T) {
+	record := "IEF142I MYJOB STEP1 - STEP WAS EXECUTED - COND CODE 0000" + strings.Repeat(" ", 76) + "\n" // 133 bytes
+	got := spoolSearchResult(t, "1200,2000", strings.Repeat(record, 2000))
+	if len(got) > 2*DefaultInlineMaxBytes {
+		t.Errorf("result is %d bytes, above the %d byte result cap", len(got), 2*DefaultInlineMaxBytes)
+	}
+	var out struct {
+		Content    string `json:"content"`
+		Found      bool   `json:"found"`
+		FirstMatch int    `json:"first_match"`
+		NumRecords int    `json:"num_records"`
+		Truncated  bool   `json:"truncated"`
+	}
+	if err := json.Unmarshal([]byte(got), &out); err != nil {
+		t.Fatalf("result is not valid JSON: %v", err)
+	}
+	if !out.Found || out.FirstMatch != 1200 || out.NumRecords != 2000 || !out.Truncated {
+		t.Errorf("metadata lost: found=%v first_match=%d num_records=%d truncated=%v",
+			out.Found, out.FirstMatch, out.NumRecords, out.Truncated)
+	}
+	if len(out.Content) > DefaultInlineMaxBytes || !strings.HasSuffix(out.Content, "\n") {
+		t.Errorf("content not cut at a line within inline_max_bytes: %d bytes", len(out.Content))
+	}
+}
+
+func TestGetSpoolContentNullMaxRecordsIsUnset(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("x\n"))
+	}))
+	defer srv.Close()
+	tool := NewGetSpoolContentTool(newToolTestClients(t, srv.URL), DefaultInlineMaxBytes)
+	args := []byte(`{"system":"S0W1","job_name":"J","job_id":"JOB1","file_id":2,"search":null,"max_records":null}`)
+	res, err := tool.Execute(context.Background(), args)
+	if err != nil || res.IsError {
+		t.Fatalf("null max_records rejected: %v %+v", err, res)
+	}
+}
+
 func TestGetSpoolContentSearchUnparsableHeader(t *testing.T) {
 	if got := spoolSearchResult(t, "abc", "x\n"); !strings.Contains(got, `"found":true`) {
 		t.Errorf("unparsable header with content: %s", got)

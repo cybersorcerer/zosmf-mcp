@@ -179,6 +179,8 @@ type SpoolReadResult struct {
 	Found      bool   `json:"found"`
 	FirstMatch int    `json:"first_match"`
 	NumRecords int    `json:"num_records"`
+	// Truncated is set by the caller when it shortened Content.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 func (o SpoolReadOptions) IsZero() bool {

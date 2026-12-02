@@ -274,6 +274,9 @@ func (t *getSpoolContentTool) Execute(ctx context.Context, arguments json.RawMes
 		CaseSensitive: args.CaseSensitive,
 		RecordRange:   strings.TrimSpace(args.RecordRange),
 	}
+	if string(args.MaxRecords) == "null" {
+		args.MaxRecords = nil // some clients send null for unset optional parameters
+	}
 	if len(args.MaxRecords) > 0 {
 		// max_records may arrive as integer or quoted string — handle both
 		if _, err := fmt.Sscanf(strings.Trim(string(args.MaxRecords), `"`), "%d", &opts.MaxReturnSize); err != nil {
@@ -295,6 +298,15 @@ func (t *getSpoolContentTool) Execute(ctx context.Context, arguments json.RawMes
 			return mcp.ErrorResult("failed to get spool content: " + err.Error()), nil
 		}
 		if opts.Search != "" || opts.Research != "" {
+			// Cut the records here, not in the central result cap: that cap
+			// would cut the JSON mid-string and drop the match fields after it.
+			if len(res.Content) > t.inlineMax {
+				head := res.Content[:t.inlineMax]
+				if i := strings.LastIndexByte(head, '\n'); i > 0 {
+					head = head[:i+1]
+				}
+				res.Content, res.Truncated = head, true
+			}
 			data, _ := json.Marshal(res)
 			return mcp.TextResult(string(data)), nil
 		}

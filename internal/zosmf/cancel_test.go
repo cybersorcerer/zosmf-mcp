@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -234,5 +235,38 @@ func TestLingeringSSHChildDoesNotFailTheCommand(t *testing.T) {
 
 	if err != nil || res.Stdout != "ok" || time.Since(start) > 5*time.Second {
 		t.Errorf("result = %+v, err = %v after %s", res, err, time.Since(start))
+	}
+}
+
+// z/OSMF holds the PUT that carries a TSO command until there is output. The
+// address space is removed after a cancellation, so waiting has no purpose.
+func TestCancelEndsATSOCommandThatZOSMFHolds(t *testing.T) {
+	var deleted atomic.Bool
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			_, _ = w.Write([]byte(`{"servletKey":"KEY1","tsoData":[{"TSO MESSAGE":{"DATA":"READY"}},{"TSO PROMPT":{}}]}`))
+		case http.MethodPut:
+			_, _ = io.Copy(io.Discard, r.Body) // the server notices a disconnect only after reading the body
+			cancel()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(3 * time.Second):
+			}
+		case http.MethodDelete:
+			deleted.Store(true)
+		}
+	})
+
+	start := time.Now()
+	_, err := c.RunTSOCommand(ctx, "SLOW", TSOAddressSpace{Account: "ACCT#"})
+
+	if !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
+		t.Errorf("err = %v after %s, want context.Canceled at once", err, time.Since(start))
+	}
+	if !deleted.Load() {
+		t.Error("the address space was not removed")
 	}
 }

@@ -38,6 +38,9 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Fixed
 
+- **`zosmf_tso_command` works with `tso_account`.** Every command ended in
+  `IKJ56602I COMMAND SYSTEM RESTARTING DUE TO ERROR`, because TSO depends on
+  the order of the fields in the request.
 - **Incomplete lists say so.** z/OSMF stops at 1000 entries;
   `zosmf_list_datasets`, `zosmf_list_members` and `zosmf_list_jobs` now add a
   note as a second content item. The JSON list itself is unchanged.

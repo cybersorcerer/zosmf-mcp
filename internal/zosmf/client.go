@@ -176,7 +176,13 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 // cancellation. Aborting a change leaves it in an unknown state, or loses the
 // job ID or the lock reference that only the response carries. The client's
 // own timeout still applies.
+//
+// Input to a TSO address space is the exception: z/OSMF may hold the request
+// until the command has output, and a cancellation removes the address space.
 func mustFinish(req *http.Request) bool {
+	if req.Method == http.MethodPut && strings.HasPrefix(req.URL.Path, "/zosmf/tsoApp/tso/") {
+		return false
+	}
 	return req.Method != http.MethodGet ||
 		req.Header.Get("X-IBM-Obtain-ENQ") != "" || req.Header.Get("X-IBM-Release-ENQ") != ""
 }

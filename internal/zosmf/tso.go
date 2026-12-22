@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -126,9 +127,7 @@ func (c *Client) runTSOCommandInAddressSpace(ctx context.Context, cmd string, as
 	}
 
 	sent, err := c.tsoCall(func() ([]byte, error) {
-		return c.Put(ctx, path+"?readReply=false", map[string]any{
-			"TSO RESPONSE": map[string]string{"VERSION": "0100", "DATA": cmd},
-		})
+		return c.putRaw(ctx, path+"?readReply=false", tsoInput(cmd), "application/json")
 	})
 	if err != nil {
 		return "", fmt.Errorf("sending the TSO command: %w", err)
@@ -138,6 +137,26 @@ func (c *Client) runTSOCommandInAddressSpace(ctx context.Context, cmd string, as
 		return "", fmt.Errorf("reading the TSO command's output: %w", err)
 	}
 	return strings.Join(out, "\n"), nil
+}
+
+// tsoInput builds the message that carries a command to an address space.
+// z/OSMF passes it on as it is, and TSO does not parse it as JSON: VERSION has
+// to come first, and an "&" escaped as "\u0026" would reach the command so.
+func tsoInput(cmd string) []byte {
+	var msg struct {
+		Response struct {
+			Version string `json:"VERSION"`
+			Data    string `json:"DATA"`
+		} `json:"TSO RESPONSE"`
+	}
+	msg.Response.Version = "0100"
+	msg.Response.Data = cmd
+
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(msg) // cannot fail: strings only, and a Buffer takes every write
+	return bytes.TrimSpace(buf.Bytes())
 }
 
 // collectTSO gathers TSO messages, polling the address space, until TSO

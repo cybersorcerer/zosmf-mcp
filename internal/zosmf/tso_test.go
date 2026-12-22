@@ -227,3 +227,22 @@ func TestRunTSOCommandWithoutAccountUsesTheSingleRequestService(t *testing.T) {
 		t.Errorf("body = %s", body)
 	}
 }
+
+// z/OSMF hands the message to TSO as it is, and TSO does not parse it as
+// JSON: with DATA before VERSION every command ends in "IKJ56602I COMMAND
+// SYSTEM RESTARTING DUE TO ERROR", and an escaped "&" arrives as "\\u0026".
+func TestRunTSOCommandBodyIsWhatTSOExpects(t *testing.T) {
+	fastTSOPolling(t, time.Second)
+	f := &fakeTSO{
+		start: map[string]any{"servletKey": "KEY1", "tsoData": []any{tsoMsg("READY"), tsoPrompt()}},
+		polls: [][]map[string]any{{tsoMsg("READY"), tsoPrompt()}},
+	}
+
+	if _, err := testClient(t, f.handler(t)).RunTSOCommand(context.Background(), `SEND 'A&B <C> "D"'`, TSOAddressSpace{Account: "ACCT#"}); err != nil {
+		t.Fatalf("RunTSOCommand: %v", err)
+	}
+
+	if want := `{"TSO RESPONSE":{"VERSION":"0100","DATA":"SEND 'A&B <C> \"D\"'"}}`; f.putBody != want {
+		t.Errorf("body = %s, want %s", f.putBody, want)
+	}
+}

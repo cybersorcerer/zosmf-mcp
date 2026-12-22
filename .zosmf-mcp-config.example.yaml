@@ -15,6 +15,7 @@ systems:
       password: "${ZOSMF_MAINT_PASSWORD}"
     skip_tls_verify: true             # set to false and configure ca_file for production
     # ca_file: "/path/to/ca.pem"      # PEM file with the z/OSMF CA certificate
+    # read_only: true                 # refuse every tool that can change this system
 
     # SMP/E defaults (used when not specified in the tool call)
     csi:

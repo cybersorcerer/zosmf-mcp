@@ -10,6 +10,9 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Added
 
+- **`read_only: true` on a system** makes the server refuse every tool that can
+  change it, including operator and TSO commands, `zoau_exec` and job
+  submission. It also covers the SSH system of the same name.
 - **`make build-all` builds `linux-arm64`**, so the release carries a binary
   for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
 

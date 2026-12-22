@@ -92,11 +92,12 @@ An operator command can take down a subsystem. A TSO or USS command can do anyth
 
 ### The permissions you grant are the real boundary
 
-This server enforces no authorization of its own. Every limit comes from SAF/RACF on the configured userid. An AI assistant asked to "clean up old datasets" will do exactly as much damage as that userid permits.
+Apart from the `read_only` switch below, this server enforces no authorization of its own. Every limit comes from SAF/RACF on the configured userid. An AI assistant asked to "clean up old datasets" will do exactly as much damage as that userid permits.
 
 - Give the userid the **minimum** SAF/RACF permissions the tools you actually use require.
 - Do not reuse a systems-programmer or otherwise privileged userid.
 - Prefer a userid whose access is scoped to a dedicated HLQ.
+- Set [`read_only: true`](docs/configuration.md#read-only-systems) on systems the assistant should only inspect. The server then refuses every tool that can change them. This is a safeguard against mistakes, not a replacement for the permissions above.
 
 ### Network and credential exposure
 

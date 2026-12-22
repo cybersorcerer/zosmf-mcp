@@ -108,6 +108,7 @@ transport:
 | `zones` | no | SMP/E zones that a query uses when it names none. |
 | `tso_account` | no | With it, `zosmf_tso_command` starts its own TSO address space with this account number and the three settings below. Without it, z/OSMF chooses the address space itself. |
 | `tso_proc`, `tso_charset`, `tso_codepage` | with `tso_account` | Logon procedure, character set and code page of that address space. Defaults: `IZUFPROC`, `697`, `1047`. Without `tso_account` they cannot take effect, and the tool refuses to run. |
+| `read_only` | no | `true` makes the server refuse every tool that can change this system — see [Read-only systems](#read-only-systems). |
 | `proxy` | no | Overrides the global `proxy` block for this system — see [Forwarding](#forwarding-through-a-proxy-or-jump-host). |
 | `defaultZones`, `home` | no | Read by vscode-smpe, vscpdf and nvpdf; ignored by zosmf-mcp. |
 | `dlib_zones` | no | Accepted, but not used. |
@@ -135,6 +136,27 @@ A `${VAR}` reference that resolves nowhere stops the server at startup and is na
 
 The startup log and `zosmf-mcp init config --check` name the source each system used — `file`, `system-env`, `global-env`, `env-file` or `none` — never the value itself.
 
+### Read-only systems
+
+```yaml
+systems:
+  - name: PROD
+    host: https://prod.example.com
+    user: user1
+    read_only: true
+```
+
+The server then answers every call that could change `PROD` with an error, before anything reaches z/OS. Listing and reading keep working.
+
+- **Operator commands, TSO commands, `zoau_exec` and job submission are refused altogether**, even a harmless `D T`. The server does not judge single commands.
+- **The `ssh_systems` entry of the same name is read-only too.** An LPAR with a different name there needs its own `read_only: true`.
+- `zosmf_set_password` stays available; it changes only the server's memory.
+- Writing tools no longer offer the system, and a tool with no writable system left disappears from the tool list.
+
+The server logs `system PROD: read-only` at startup. If that line is missing, check the spelling: an unknown key is ignored.
+
+This guards against mistakes of the AI client. It does not replace SAF/RACF permissions.
+
 ## ZOAU over SSH
 
 The `zoau_*` tools run ZOAU commands over SSH, not through z/OSMF. They are registered only when `ssh_systems` has an entry. One z/OSMF endpoint can serve a whole sysplex; SSH needs one entry per LPAR. Tool calls name the entry as `ssh_system` — a separate namespace from the `system` of the `zosmf_*` tools.
@@ -159,6 +181,7 @@ ssh_systems:
 | `username` | yes | The z/OS user the commands run as. |
 | `key_file` | no | The private key. Without it, `ssh` uses its default key. Only key authentication is supported; `init config` always asks for a key. |
 | `environment` | no | Variables exported before every command. ZOAU needs `ZOAU_HOME` and its `bin` and `lib` directories in `PATH` and `LIBPATH`, unless the user's login already sets them. `init config --zoau-path` writes all three. |
+| `read_only` | no | `true` refuses `zoau_exec` for this entry. Already in effect when the system of the same name is read-only — see [Read-only systems](#read-only-systems). |
 | `proxy_jump` | no | Overrides the global `ssh_proxy_jump` block for this entry — see [Forwarding](#forwarding-through-a-proxy-or-jump-host). |
 
 The key grants shell access to z/OS; protect it like one.

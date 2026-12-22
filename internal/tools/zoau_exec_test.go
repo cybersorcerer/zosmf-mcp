@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -206,5 +207,80 @@ func TestZOAUSchemaListsConfiguredSystems(t *testing.T) {
 	}
 	if len(schema.Required) != 1 || schema.Required[0] != "ssh_system" {
 		t.Errorf("required = %v, want [ssh_system]", schema.Required)
+	}
+}
+
+// execOutput decodes the first content item, the documented JSON result.
+func execOutput(t *testing.T, res mcp.ToolCallResult) zosmf.SSHResult {
+	t.Helper()
+	var out zosmf.SSHResult
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &out); err != nil {
+		t.Fatalf("first content item is not the documented JSON: %v (%s)", err, res.Content[0].Text)
+	}
+	return out
+}
+
+// Killing the local ssh does not stop the command on z/OS. A model that is
+// not told so starts a long-running script a second time.
+func TestZOAUExecReportsTimeout(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho partial\nexec sleep 20\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res := execTool(t, NewZOAUExecTool(testSSHRegistry()),
+		`{"ssh_system":"MAINT","command":"/u/user/long.sh","timeout":1}`)
+
+	if !res.IsError {
+		t.Error("a timeout must be an error result")
+	}
+	if got := execOutput(t, res).Stdout; got != "partial" {
+		t.Errorf("stdout = %q, want the output so far", got)
+	}
+	for _, want := range []string{"1 second", "may still be running"} {
+		if !strings.Contains(resultText(res), want) {
+			t.Errorf("result lacks %q: %s", want, resultText(res))
+		}
+	}
+}
+
+// ssh exits with 255 when it cannot connect or log in.
+func TestZOAUExecReportsConnectionFailure(t *testing.T) {
+	stubSSH(t, "", "Permission denied (publickey).", 255)
+
+	res := execTool(t, NewZOAUExecTool(testSSHRegistry()), `{"ssh_system":"MAINT","command":"echo"}`)
+
+	if !res.IsError {
+		t.Error("a failed login must be an error result")
+	}
+	if out := execOutput(t, res); out.ExitCode != 255 || out.Stderr != "Permission denied (publickey)." {
+		t.Errorf("result = %+v, want exit code and stderr kept", out)
+	}
+	if !strings.Contains(resultText(res), "SSH connection or login") {
+		t.Errorf("result does not name the cause: %s", resultText(res))
+	}
+}
+
+// command is quoted as one word, so an example with a space in it cannot work.
+func TestZOAUExecSchemaExamplesHaveNoSpaces(t *testing.T) {
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(NewZOAUExecTool(testSSHRegistry()).Definition().InputSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	desc := schema.Properties["command"].Description
+	examples := regexp.MustCompile(`'([^']*)'`).FindAllStringSubmatch(desc, -1)
+	if len(examples) == 0 {
+		t.Fatal("the command description has no example")
+	}
+	for _, ex := range examples {
+		if strings.Contains(ex[1], " ") {
+			t.Errorf("example %q would be run as one program name", ex[1])
+		}
 	}
 }

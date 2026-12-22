@@ -2,6 +2,7 @@ package zosmf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"sort"
@@ -108,6 +109,13 @@ type SSHResult struct {
 	ExitCode int    `json:"exit_code"`
 }
 
+// SSHExitConnectionFailed is the exit code ssh uses for its own errors, such
+// as a refused connection or a failed login.
+const SSHExitConnectionFailed = 255
+
+// ErrSSHTimeout is returned together with the output received so far.
+var ErrSSHTimeout = errors.New("no result within the timeout")
+
 // RunSSHDetailed executes a remote command and returns stdout, stderr and exit code.
 func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds int) (SSHResult, error) {
 	if timeoutSeconds <= 0 {
@@ -135,6 +143,7 @@ func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds i
 	cmd.Stderr = &stderrBuf
 
 	err := cmd.Run()
+	timedOut := err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded)
 	exitCode := 0
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {
@@ -144,11 +153,15 @@ func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds i
 		}
 	}
 
-	return SSHResult{
+	result := SSHResult{
 		Stdout:   strings.TrimRight(stdoutBuf.String(), "\n"),
 		Stderr:   strings.TrimRight(stderrBuf.String(), "\n"),
 		ExitCode: exitCode,
-	}, nil
+	}
+	if timedOut {
+		return result, fmt.Errorf("%w of %d second(s)", ErrSSHTimeout, timeoutSeconds)
+	}
+	return result, nil
 }
 
 // ShellQuote wraps s in single quotes, escaping any existing single quotes.

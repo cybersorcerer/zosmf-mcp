@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/cybersorcerer/zosmf-mcp/internal/mcp"
@@ -368,8 +369,8 @@ func (t *zoauExecTool) Definition() mcp.Tool {
 			"type": "object",
 			"properties": map[string]any{
 				"ssh_system": sshSystemProperty(t.sshReg.SystemNames()),
-				"command":    map[string]any{"type": "string", "description": "Command or script path to execute, e.g. '/u/user/myscript.sh' or 'python3 /u/user/script.py'"},
-				"args":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional list of arguments passed to the command"},
+				"command":    map[string]any{"type": "string", "description": "Program or script to execute, without its arguments, e.g. '/u/user/myscript.sh' or 'python3'. Arguments go into args."},
+				"args":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional list of arguments passed to the command, one entry each, e.g. [\"/u/user/script.py\"]. For a pipe or several commands use command sh with args [\"-c\", \"ps -ef | grep JOB\"]."},
 				"timeout":    map[string]any{"type": "integer", "description": "Timeout in seconds (default: 30)"},
 			},
 			"required": []string{"ssh_system", "command"},
@@ -394,12 +395,26 @@ func (t *zoauExecTool) Execute(ctx context.Context, arguments json.RawMessage) (
 	}
 
 	result, err := zosmf.RunSSHDetailed(cfg, cmd, args.Timeout)
-	if err != nil {
+	timedOut := errors.Is(err, zosmf.ErrSSHTimeout)
+	if err != nil && !timedOut {
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
 	data, _ := json.Marshal(result)
-	return mcp.TextResult(string(data)), nil
+	res := mcp.TextResult(string(data))
+	switch {
+	case timedOut:
+		res.IsError = true
+		res.Content = append(res.Content, mcp.NoteContent(fmt.Sprintf(
+			"[zosmf-mcp: %v. The command may still be running on z/OS. "+
+				"Check with ps before starting it again, or use a larger 'timeout'.]", err)))
+	case result.ExitCode == zosmf.SSHExitConnectionFailed:
+		res.IsError = true
+		res.Content = append(res.Content, mcp.NoteContent(
+			"[zosmf-mcp: exit code 255 usually means that the SSH connection or login failed and the command did not run. "+
+				"See stderr; a command that itself returns 255 looks the same.]"))
+	}
+	return res, nil
 }
 
 // --- zoau_version ---

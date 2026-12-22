@@ -372,7 +372,8 @@ The ZOAU tools take an `ssh_system` parameter. It names an entry of `ssh_systems
 `zoau_exec` runs `command` as one program name; its arguments go into `args`.
 A timeout or a failed SSH login is an error result: the JSON comes first, a
 second text item says what happened. After a timeout the command may still be
-running on z/OS.
+running on z/OS. When the client cancels the call, the command and its child
+processes are ended with SIGTERM.
 
 **Example prompts**
 

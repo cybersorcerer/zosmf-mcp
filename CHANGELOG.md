@@ -13,8 +13,18 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 - **`make build-all` builds `linux-arm64`**, so the release carries a binary
   for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
 
+- **Clients can cancel a request** with `notifications/cancelled`, over stdio
+  and HTTP. Reads, TSO commands and SMP/E queries stop waiting, a TSO address
+  space is removed, and a command started by `zoau_exec` is ended on z/OS
+  together with its child processes. A change that was already sent to z/OSMF
+  is still completed. After a timeout or a dropped connection the command
+  keeps running.
+
 ### Changed
 
+- **A stdio server runs tool calls concurrently**, so a `ping` or a
+  cancellation is answered while a call is running. Responses may arrive in a
+  different order than the requests; clients match them by `id`.
 - **`zoau_exec` reports a timeout and a failed SSH login as an error.** Both
   used to look like a normal result with exit code -1 or 255. The JSON with
   stdout, stderr and exit code is unchanged; a second content item explains

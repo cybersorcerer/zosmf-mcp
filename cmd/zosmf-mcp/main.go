@@ -114,6 +114,9 @@ func main() {
 		clients.Register(sys.Name, client)
 		logger.Printf("registered system: %s (%s)", sys.Name, sys.Host)
 		logger.Printf("system %s: password from %s", sys.Name, sys.PasswordSource)
+		if sys.ReadOnly {
+			logger.Printf("system %s: read-only", sys.Name)
+		}
 		if sys.Auth.Type == "" {
 			logger.Printf("WARNING: system %s has no user configured — tool calls will fail until 'user:' is added", sys.Name)
 		}
@@ -127,6 +130,11 @@ func main() {
 	if len(cfg.SSHSystems) > 0 {
 		sshReg = zosmf.NewSSHClientRegistry(cfg.SSHSystems)
 		logger.Printf("registered %d SSH systems", len(cfg.SSHSystems))
+		for _, s := range cfg.SSHSystems {
+			if s.ReadOnly {
+				logger.Printf("ssh system %s: read-only", s.Name)
+			}
+		}
 	}
 
 	// Create tool registry and register all tools

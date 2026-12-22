@@ -73,6 +73,9 @@ type SystemConfig struct {
 	TSOCodepage   string       `yaml:"tso_codepage"`
 	Proxy         *ProxyConfig `yaml:"proxy"`
 
+	// ReadOnly makes the server refuse every tool that can change the system.
+	ReadOnly bool `yaml:"read_only"`
+
 	// PasswordSource records where the password came from: "file",
 	// "system-env", "global-env", "env-file" or "none". Set by normalize,
 	// logged at startup, never serialised.
@@ -115,6 +118,10 @@ type SSHSystemConfig struct {
 	KeyFile     string              `yaml:"key_file"`
 	Environment map[string]string   `yaml:"environment"`
 	ProxyJump   *SSHProxyJumpConfig `yaml:"proxy_jump"`
+
+	// ReadOnly is also set when the entry of the same name in systems is
+	// read-only.
+	ReadOnly bool `yaml:"read_only"`
 }
 
 var envVarPattern = regexp.MustCompile(`\$\{([^}]+)\}`)
@@ -291,6 +298,12 @@ func (c *Config) normalize() {
 	for i := range c.SSHSystems {
 		if c.SSHSystems[i].Port == 0 {
 			c.SSHSystems[i].Port = 22
+		}
+
+		for _, s := range c.Systems {
+			if s.ReadOnly && strings.EqualFold(s.Name, c.SSHSystems[i].Name) {
+				c.SSHSystems[i].ReadOnly = true
+			}
 		}
 
 		if c.SSHSystems[i].ProxyJump == nil {

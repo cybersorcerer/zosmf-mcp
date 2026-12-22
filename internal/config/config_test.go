@@ -692,3 +692,44 @@ servers:
 		t.Errorf("MCP_API_KEY must satisfy the forced transport: %v", err)
 	}
 }
+
+// Tool calls ignore the case of system names, so the switch has to as well.
+func TestLoad_ReadOnlyCoversTheSSHSystemOfTheSameName(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `
+systems:
+  - name: MAIN
+    host: https://main.example.com
+    user: USER1
+    read_only: true
+  - name: TEST
+    host: https://test.example.com
+    user: USER1
+ssh_systems:
+  - name: main
+    host: main.example.com
+    username: user1
+  - name: TEST
+    host: test.example.com
+    username: user1
+  - name: LPAR2
+    host: lpar2.example.com
+    username: user1
+    read_only: true
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	wantSystems := map[string]bool{"MAIN": true, "TEST": false}
+	for _, s := range cfg.Systems {
+		if s.ReadOnly != wantSystems[s.Name] {
+			t.Errorf("system %s: ReadOnly = %v, want %v", s.Name, s.ReadOnly, wantSystems[s.Name])
+		}
+	}
+	wantSSH := map[string]bool{"main": true, "TEST": false, "LPAR2": true}
+	for _, s := range cfg.SSHSystems {
+		if s.ReadOnly != wantSSH[s.Name] {
+			t.Errorf("ssh system %s: ReadOnly = %v, want %v", s.Name, s.ReadOnly, wantSSH[s.Name])
+		}
+	}
+}

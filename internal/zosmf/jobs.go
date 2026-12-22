@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Job represents a z/OS job as returned by the z/OSMF Jobs REST API.
@@ -120,6 +121,29 @@ func (c *Client) GetJob(ctx context.Context, jobName, jobID string) (*Job, error
 	}
 
 	return &job, nil
+}
+
+// JobPollInterval is the pause between two status queries of WaitForJob.
+// Tests shorten it.
+var JobPollInterval = 2 * time.Second
+
+// WaitForJob queries a job until it has ended or the timeout is over, and
+// returns its last known state. Whether it has ended shows in its status:
+// "OUTPUT" covers normal ends, abends and JCL errors.
+func (c *Client) WaitForJob(ctx context.Context, jobName, jobID string, timeout time.Duration) (*Job, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		job, err := c.GetJob(ctx, jobName, jobID)
+		if err != nil {
+			return nil, err
+		}
+		if job.Status == "OUTPUT" || !time.Now().Before(deadline) {
+			return job, nil
+		}
+		if err := sleep(ctx, min(JobPollInterval, time.Until(deadline))); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // GetJobFiles retrieves the spool files for a job.

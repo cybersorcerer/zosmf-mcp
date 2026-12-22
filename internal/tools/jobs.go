@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cybersorcerer/zosmf-mcp/internal/mcp"
 	"github.com/cybersorcerer/zosmf-mcp/internal/resources"
@@ -155,6 +156,90 @@ func (t *getJobTool) Execute(ctx context.Context, arguments json.RawMessage) (mc
 
 	data, _ := json.MarshalIndent(job, "", "  ")
 	return mcp.TextResult(string(data)), nil
+}
+
+// --- Wait for Job ---
+
+// Many MCP clients give up on a tool call after 60 seconds, so the default
+// stays below that.
+const (
+	defaultJobWaitSeconds = 50
+	maxJobWaitSeconds     = 600
+)
+
+type waitForJobTool struct {
+	clients *zosmf.ClientRegistry
+}
+
+type waitForJobArgs struct {
+	System         string `json:"system"`
+	JobName        string `json:"job_name"`
+	JobID          string `json:"job_id"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
+}
+
+func NewWaitForJobTool(clients *zosmf.ClientRegistry) mcp.ToolHandler {
+	return &waitForJobTool{clients: clients}
+}
+
+func (t *waitForJobTool) Definition() mcp.Tool {
+	return mcp.Tool{
+		Name: "zosmf_wait_for_job",
+		Description: "Wait until a z/OS job has ended and return the same details as zosmf_get_job. " +
+			"Use this after zosmf_submit_job instead of polling zosmf_get_job. " +
+			"The job has ended when status is OUTPUT; retcode then tells how (e.g. 'CC 0000', 'ABEND S0C4', 'JCL ERROR'). " +
+			"If the job is still waiting or running after timeout_seconds, its current state is returned with a note; " +
+			"the job is not affected, and the tool can be called again.",
+		Annotations: readOnlyTool("Wait for Job"),
+		InputSchema: mustJSON(map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"system":   systemProperty(t.clients.SystemNames()),
+				"job_name": map[string]any{"type": "string", "description": "Job name (e.g. MYJOB1)"},
+				"job_id":   map[string]any{"type": "string", "description": "Job ID (e.g. JOB12345)"},
+				"timeout_seconds": map[string]any{
+					"type":    "integer",
+					"minimum": 1,
+					"maximum": maxJobWaitSeconds,
+					"description": fmt.Sprintf("How long to wait, up to %d. Default %d, because many MCP clients give up on a call after 60 seconds.",
+						maxJobWaitSeconds, defaultJobWaitSeconds),
+				},
+			},
+			"required": []string{"system", "job_name", "job_id"},
+		}),
+	}
+}
+
+func (t *waitForJobTool) Execute(ctx context.Context, arguments json.RawMessage) (mcp.ToolCallResult, error) {
+	var args waitForJobArgs
+	if err := json.Unmarshal(arguments, &args); err != nil {
+		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
+	}
+	if args.TimeoutSeconds < 0 || args.TimeoutSeconds > maxJobWaitSeconds {
+		return mcp.ErrorResult(fmt.Sprintf("timeout_seconds must be between 1 and %d", maxJobWaitSeconds)), nil
+	}
+	if args.TimeoutSeconds == 0 {
+		args.TimeoutSeconds = defaultJobWaitSeconds
+	}
+
+	client, err := t.clients.Get(args.System)
+	if err != nil {
+		return mcp.ErrorResult(err.Error()), nil
+	}
+
+	job, err := client.WaitForJob(ctx, args.JobName, args.JobID, time.Duration(args.TimeoutSeconds)*time.Second)
+	if err != nil {
+		return mcp.ErrorResult("failed to wait for job: " + err.Error()), nil
+	}
+
+	data, _ := json.MarshalIndent(job, "", "  ")
+	res := mcp.TextResult(string(data))
+	if job.Status != "OUTPUT" {
+		res.Content = append(res.Content, mcp.NoteContent(fmt.Sprintf(
+			"[zosmf-mcp: the job has not ended after %d seconds, its status is %s. Call zosmf_wait_for_job again to keep waiting.]",
+			args.TimeoutSeconds, job.Status)))
+	}
+	return res, nil
 }
 
 // --- Get Job Output (spool file list) ---
@@ -452,7 +537,7 @@ func (t *submitJobTool) Definition() mcp.Tool {
 		Name: "zosmf_submit_job",
 		Description: "Submit a z/OS job. Provide either inline JCL or a dataset name containing the JCL. " +
 			"Returns the job name and job ID immediately — the job is not finished at that point. " +
-			"Poll zosmf_get_job with the returned job_name and job_id until status is OUTPUT, " +
+			"Call zosmf_wait_for_job with the returned job_name and job_id until status is OUTPUT, " +
 			"then read the result with zosmf_get_all_spools.",
 		Annotations: writeTool("Submit Job", false, false, false),
 		InputSchema: mustJSON(map[string]any{

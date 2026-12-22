@@ -15,6 +15,7 @@ func RegisterAll(registry *mcp.ToolRegistry, clients *zosmf.ClientRegistry, cfg 
 		// Jobs tools
 		NewListJobsTool(clients),
 		NewGetJobTool(clients),
+		NewWaitForJobTool(clients),
 		NewGetJobOutputTool(clients),
 		NewGetSpoolContentTool(clients, cfg.Resources.InlineMaxBytes),
 		NewGetAllSpoolsTool(clients, cfg.Resources.InlineMaxBytes),

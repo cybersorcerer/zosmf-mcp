@@ -104,6 +104,7 @@ func TestJobsAndAuthTools_Annotations(t *testing.T) {
 	}{
 		{"zosmf_list_jobs", "List Jobs", true, false, true, false},
 		{"zosmf_get_job", "Get Job Details", true, false, true, false},
+		{"zosmf_wait_for_job", "Wait for Job", true, false, true, false},
 		{"zosmf_get_job_output", "List Job Spool Files", true, false, true, false},
 		{"zosmf_get_spool_content", "Read Spool File", true, false, true, false},
 		{"zosmf_get_all_spools", "Read All Spool Files", true, false, true, false},
@@ -128,10 +129,10 @@ func TestJobsAndAuthTools_Annotations(t *testing.T) {
 	}
 }
 
-func TestSubmitJob_DescribesThePollingFollowUp(t *testing.T) {
+func TestSubmitJob_DescribesTheFollowUp(t *testing.T) {
 	tool := findTool(t, newTestRegistry(t), "zosmf_submit_job")
-	if !strings.Contains(tool.Description, "zosmf_get_job") {
-		t.Errorf("submit_job must point at the polling tool, got: %q", tool.Description)
+	if !strings.Contains(tool.Description, "zosmf_wait_for_job") {
+		t.Errorf("submit_job must point at the waiting tool, got: %q", tool.Description)
 	}
 }
 
@@ -439,8 +440,8 @@ func TestAllTools_AreFullyDescribed(t *testing.T) {
 	reg := newTestRegistry(t)
 	tools := reg.List()
 
-	if len(tools) != 45 {
-		t.Errorf("registered %d tools, expected 45 — update this count deliberately when adding one", len(tools))
+	if len(tools) != 46 {
+		t.Errorf("registered %d tools, expected 46 — update this count deliberately when adding one", len(tools))
 	}
 
 	for _, tool := range tools {

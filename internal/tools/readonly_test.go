@@ -181,8 +181,8 @@ func TestReadOnlyHidesToolsWithoutAWritableSystem(t *testing.T) {
 func TestWithoutReadOnlyNothingChanges(t *testing.T) {
 	reg, _ := readOnlyRegistry(t, false)
 
-	if n := len(reg.List()); n != 45 {
-		t.Errorf("%d tools listed, want 45", n)
+	if n := len(reg.List()); n != 46 {
+		t.Errorf("%d tools listed, want 46", n)
 	}
 	if got := systemEnum(t, findTool(t, reg, "zosmf_submit_job"), "system"); !slices.Equal(got, []string{"MAIN", "TEST"}) {
 		t.Errorf("zosmf_submit_job offers %v, want both systems", got)

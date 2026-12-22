@@ -10,6 +10,9 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Added
 
+- **`zosmf_wait_for_job`** waits until a job has ended, so a client no longer
+  has to poll. After `timeout_seconds` (default 50, at most 600) it returns the
+  current state with a note that the job has not ended.
 - **`read_only: true` on a system** makes the server refuse every changing tool
   called for it, including operator and TSO commands, `zoau_exec` and job
   submission. It also covers the SSH system of the same name.

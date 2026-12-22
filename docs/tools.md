@@ -18,11 +18,12 @@ auto-approve; tools marked destructive — `zosmf_delete_dataset`,
 The `system` parameter of each tool is enumerated from your configuration, so
 a client sees the systems you actually have instead of guessing a name.
 
-## Jobs (10 tools)
+## Jobs (11 tools)
 | Tool                      | Description                                  |
 |---------------------------|----------------------------------------------|
 | `zosmf_list_jobs`         | List jobs with optional filters              |
 | `zosmf_get_job`           | Get details of a specific job                |
+| `zosmf_wait_for_job`      | Wait until a job has ended, up to `timeout_seconds` (default 50, at most 600) |
 | `zosmf_get_job_output`    | List spool files (DD names) of a job         |
 | `zosmf_get_spool_content` | Read the content of a spool file; optional server-side `search`/`research`, `max_records`, `record_range` |
 | `zosmf_get_all_spools`    | Read all spool file contents of a job in a single call |
@@ -69,6 +70,11 @@ Submit the following job on SYSA:
 **Submit a job from a dataset**
 ```
 Submit the job from dataset USER.JCL(MYJOB) on SYSA
+```
+
+**Submit a job and wait for the result**
+```
+Submit USER.JCL(MYJOB) on SYSA, wait until it has ended and tell me the return code
 ```
 
 **Cancel a job**

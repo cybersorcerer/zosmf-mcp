@@ -37,7 +37,21 @@ func NewStdioTransportWithIO(reader io.Reader, writer io.Writer, logger *log.Log
 	}
 }
 
+// Run returns as soon as ctx is cancelled, even while a read on stdin or a
+// tool call is still blocking; the process is about to exit then.
 func (t *StdioTransport) Run(ctx context.Context, handler MessageHandler) error {
+	done := make(chan error, 1)
+	go func() { done <- t.serve(ctx, handler) }()
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) error {
 	scanner := bufio.NewScanner(t.reader)
 	// Allow up to 10MB per line for large spool content
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -171,16 +172,8 @@ func (t *HTTPTransport) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Non-initialize: require a valid session
-	sessionID := r.Header.Get("Mcp-Session-Id")
-	if sessionID == "" {
-		http.Error(w, "Missing Mcp-Session-Id header", http.StatusBadRequest)
-		return
-	}
-	t.mu.RLock()
-	sess, exists := t.sessions[sessionID]
-	t.mu.RUnlock()
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
+	sess := t.requireSession(w, r)
+	if sess == nil {
 		return
 	}
 
@@ -214,6 +207,12 @@ func (t *HTTPTransport) handleBatchPost(ctx context.Context, w http.ResponseWrit
 		return
 	}
 
+	// Only a batch that initializes may come without a session.
+	initializes := slices.ContainsFunc(batch, func(m JSONRPCMessage) bool { return m.Method == "initialize" })
+	if !initializes && t.requireSession(w, r) == nil {
+		return
+	}
+
 	var responses []*JSONRPCMessage
 	for i := range batch {
 		resp := t.handler(ctx, &batch[i])
@@ -236,24 +235,45 @@ func (t *HTTPTransport) handleBatchPost(ctx context.Context, w http.ResponseWrit
 	_ = json.NewEncoder(w).Encode(responses)
 }
 
-func (t *HTTPTransport) handleGet(w http.ResponseWriter, r *http.Request) {
+// requireSession returns the session the request names. Without a valid one
+// it answers the request itself and returns nil.
+func (t *HTTPTransport) requireSession(w http.ResponseWriter, r *http.Request) *session {
 	sessionID := r.Header.Get("Mcp-Session-Id")
 	if sessionID == "" {
 		http.Error(w, "Missing Mcp-Session-Id header", http.StatusBadRequest)
-		return
+		return nil
 	}
-
 	t.mu.RLock()
 	sess, exists := t.sessions[sessionID]
 	t.mu.RUnlock()
 	if !exists {
 		http.Error(w, "Session not found", http.StatusNotFound)
+		return nil
+	}
+	return sess
+}
+
+// acceptsEventStream reports whether an Accept header, which may list several
+// media types with parameters, allows text/event-stream.
+func acceptsEventStream(accept string) bool {
+	for _, part := range strings.Split(accept, ",") {
+		mediaType, _, _ := strings.Cut(part, ";")
+		switch strings.ToLower(strings.TrimSpace(mediaType)) {
+		case "text/event-stream", "text/*", "*/*":
+			return true
+		}
+	}
+	return false
+}
+
+func (t *HTTPTransport) handleGet(w http.ResponseWriter, r *http.Request) {
+	sess := t.requireSession(w, r)
+	if sess == nil {
 		return
 	}
 
 	// Check if client accepts SSE
-	accept := r.Header.Get("Accept")
-	if accept != "text/event-stream" {
+	if !acceptsEventStream(r.Header.Get("Accept")) {
 		http.Error(w, "Accept must be text/event-stream", http.StatusNotAcceptable)
 		return
 	}

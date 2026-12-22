@@ -244,7 +244,7 @@ func TestMalformedJSONReturnsAParseError(t *testing.T) {
 func TestBatchRequestReturnsAnArray(t *testing.T) {
 	tr := newTestTransport(t, echoHandler)
 
-	rec := post(t, tr, `[{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"jsonrpc":"2.0","id":2,"method":"resources/list"}]`, "")
+	rec := post(t, tr, `[{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"jsonrpc":"2.0","id":2,"method":"resources/list"}]`, openSession(t, tr))
 
 	var responses []JSONRPCMessage
 	if err := json.Unmarshal(rec.Body.Bytes(), &responses); err != nil {
@@ -252,5 +252,82 @@ func TestBatchRequestReturnsAnArray(t *testing.T) {
 	}
 	if len(responses) != 2 {
 		t.Errorf("got %d responses, want 2", len(responses))
+	}
+}
+
+func openSession(t *testing.T, tr *HTTPTransport) string {
+	t.Helper()
+	id := post(t, tr, initializeBody, "").Header().Get("Mcp-Session-Id")
+	if id == "" {
+		t.Fatal("initialize handed out no session")
+	}
+	return id
+}
+
+// Wrapping a request in an array must not get it past the session check.
+func TestBatchNeedsAValidSession(t *testing.T) {
+	const batch = `[{"jsonrpc":"2.0","id":2,"method":"tools/list"}]`
+	for _, tc := range []struct {
+		name, sessionID string
+		want            int
+	}{
+		{"missing", "", http.StatusBadRequest},
+		{"unknown", "nope", http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			tr := newTestTransport(t, func(ctx context.Context, msg *JSONRPCMessage) *JSONRPCMessage {
+				called = true
+				return echoHandler(ctx, msg)
+			})
+
+			rec := post(t, tr, batch, tc.sessionID)
+
+			if rec.Code != tc.want {
+				t.Errorf("status = %d, want %d", rec.Code, tc.want)
+			}
+			if called {
+				t.Error("the request reached the handler")
+			}
+		})
+	}
+}
+
+// A batch that initializes creates its own session, as a single initialize does.
+func TestBatchWithInitializeNeedsNoSession(t *testing.T) {
+	tr := newTestTransport(t, echoHandler)
+
+	rec := post(t, tr, "["+initializeBody+"]", "")
+
+	if rec.Code != http.StatusOK || rec.Header().Get("Mcp-Session-Id") == "" {
+		t.Errorf("status = %d, session = %q", rec.Code, rec.Header().Get("Mcp-Session-Id"))
+	}
+}
+
+func TestEventStreamAcceptHeader(t *testing.T) {
+	for accept, want := range map[string]int{
+		"text/event-stream":                   http.StatusOK,
+		"application/json, text/event-stream": http.StatusOK,
+		"text/event-stream;q=0.9, */*;q=0.1":  http.StatusOK,
+		"Text/Event-Stream":                   http.StatusOK,
+		"*/*":                                 http.StatusOK,
+		"application/json":                    http.StatusNotAcceptable,
+		"":                                    http.StatusNotAcceptable,
+	} {
+		t.Run(accept, func(t *testing.T) {
+			tr := newTestTransport(t, echoHandler)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel() // an accepted stream then ends at once
+			req := httptest.NewRequest(http.MethodGet, "/mcp", nil).WithContext(ctx)
+			req.Header.Set("Mcp-Session-Id", openSession(t, tr))
+			req.Header.Set("Accept", accept)
+			rec := httptest.NewRecorder()
+
+			tr.handleMCP(rec, req)
+
+			if rec.Code != want {
+				t.Errorf("status = %d, want %d", rec.Code, want)
+			}
+		})
 	}
 }

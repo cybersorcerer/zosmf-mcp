@@ -127,14 +127,22 @@ Are there any open HOLDDATAs of type ERROR on SYSA in the target zone?
 | `zosmf_list_datasets`        | Search datasets by pattern; optional `volser` and `start` parameters |
 | `zosmf_list_members`         | List members of a PDS or PDSE                            |
 | `zosmf_read_dataset`         | Read a sequential dataset or PDS member                  |
-| `zosmf_write_dataset`        | Write to a sequential dataset or PDS member; optional `release_enq` to release ENQ after write |
+| `zosmf_write_dataset`        | Write to a sequential dataset or PDS member, with `session_ref` and `release_enq` when an ENQ is held |
 | `zosmf_create_dataset`       | Allocate a new dataset                                   |
 | `zosmf_delete_dataset`       | Delete a dataset or PDS member                           |
-| `zosmf_acquire_dataset_enq`  | Acquire an exclusive or shared ENQ lock on a dataset or member |
-| `zosmf_release_dataset_enq`  | Release a previously acquired ENQ lock                   |
+| `zosmf_acquire_dataset_enq`  | Lock an existing dataset or member for editing and return its content |
+| `zosmf_release_dataset_enq`  | Release an ENQ without writing                           |
 
 z/OSMF returns at most 1000 datasets or members per request. When there are
 more, the result carries a second text item saying that the list is incomplete.
+
+**Changing existing content.** The server does not lock anything on its own. The
+safe sequence is `zosmf_acquire_dataset_enq`, which returns the content and a
+`session_ref`, then `zosmf_write_dataset` with that `session_ref` and
+`release_enq: true`. Until then other ISPF and z/OSMF users can read the data but
+not write it. z/OSMF drops the ENQ after 10 minutes without a request. The tool
+descriptions tell the client to work this way; a write without an ENQ is still
+accepted.
 
 **Example prompts**
 

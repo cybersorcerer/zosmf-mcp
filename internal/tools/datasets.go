@@ -169,6 +169,7 @@ func (t *readDatasetTool) Definition() mcp.Tool {
 		Name: "zosmf_read_dataset",
 		Description: "Read the content of a z/OS sequential dataset or PDS/PDSE member. " +
 			"For a PDS member, use the format 'DATASET.NAME(MEMBER)'. " +
+			"This takes no lock: to change the content afterwards, read it with zosmf_acquire_dataset_enq instead. " +
 			"Optionally performs a server-side search via the z/OSMF search= query parameter; " +
 			"when 'search' is supplied the response is a JSON object {content, found, first_match, num_records}.",
 		Annotations: readOnlyTool("Read Dataset"),
@@ -265,7 +266,12 @@ func (t *writeDatasetTool) Definition() mcp.Tool {
 		Name: "zosmf_write_dataset",
 		Description: "Write content to a z/OS sequential dataset or PDS/PDSE member. " +
 			"WARNING: This overwrites the existing content. " +
-			"For a PDS member, use the format 'DATASET.NAME(MEMBER)'.",
+			"For a PDS member, use the format 'DATASET.NAME(MEMBER)'. " +
+			"To change existing content: (1) call zosmf_acquire_dataset_enq, which locks the dataset or member and " +
+			"returns its current content, (2) edit that content, (3) write it with the session_ref from step 1 and, " +
+			"on the last write, release_enq=true. Without these steps nothing is locked between reading and writing, " +
+			"and changes that someone else saves in between are lost. " +
+			"New content, such as a new member, can be written directly.",
 		Annotations: writeTool("Write Dataset", true, true, false),
 		InputSchema: mustJSON(map[string]any{
 			"type": "object",
@@ -281,7 +287,7 @@ func (t *writeDatasetTool) Definition() mcp.Tool {
 				},
 				"session_ref": map[string]any{
 					"type":        "string",
-					"description": "Session reference from zosmf_acquire_dataset_enq (required when ENQ is held)",
+					"description": "The session_ref returned by zosmf_acquire_dataset_enq. Required when changing existing content under an ENQ; without it, a write fails while the ENQ is held.",
 				},
 				"encoding": map[string]any{
 					"type":        "string",
@@ -289,7 +295,7 @@ func (t *writeDatasetTool) Definition() mcp.Tool {
 				},
 				"release_enq": map[string]any{
 					"type":        "boolean",
-					"description": "If true, sends X-IBM-Release-ENQ: true to release the ENQ after writing. Default false — keep ENQ held for subsequent saves.",
+					"description": "Set to true on the last write to release the ENQ. Default false: the ENQ stays held for further writes. Only has an effect together with session_ref.",
 				},
 			},
 			"required": []string{"system", "dataset", "content"},
@@ -480,11 +486,14 @@ func NewAcquireDatasetEnqTool(clients *zosmf.ClientRegistry) mcp.ToolHandler {
 func (t *acquireDatasetEnqTool) Definition() mcp.Tool {
 	return mcp.Tool{
 		Name: "zosmf_acquire_dataset_enq",
-		Description: "Acquire an ENQ lock on a z/OS dataset or PDS member without reading its content. " +
-			"Use enq_type 'exclusive' (SHRW) to prevent other readers and writers, or 'shared' (SHRE) to allow concurrent readers. " +
-			"Returns a session_ref that must be passed to zosmf_release_dataset_enq when done, " +
-			"and to zosmf_read_dataset / zosmf_write_dataset to associate operations with this ENQ session. " +
-			"Returns an ENQ_NOT_AVAILABLE error if the dataset is already locked.",
+		Description: "Lock an existing z/OS dataset or PDS member for editing; also returns its content. " +
+			"Call this before changing existing content. While the ENQ is held, other ISPF or z/OSMF users can " +
+			"still read the data, but not edit or write it. " +
+			"Returns JSON {session_ref, content}. Pass session_ref to zosmf_write_dataset, with release_enq=true on " +
+			"the last write. To give up without writing, call zosmf_release_dataset_enq. " +
+			"The ENQ lapses when session_ref is not used for 10 minutes; then acquire it again and start from the " +
+			"new content. Fails if someone else is editing the data (e.g. 'Enqueue for QNAME=SPFEDIT failed'): " +
+			"do not write in that case, tell the user.",
 		Annotations: writeTool("Acquire Dataset ENQ", false, false, false),
 		InputSchema: mustJSON(map[string]any{
 			"type": "object",
@@ -493,8 +502,8 @@ func (t *acquireDatasetEnqTool) Definition() mcp.Tool {
 				"dataset": map[string]any{"type": "string", "description": "Dataset name, e.g. 'HLQ.PDS(MEMBER)' or 'HLQ.SEQ'"},
 				"enq_type": map[string]any{
 					"type":        "string",
-					"description": "Lock type: 'exclusive' (SHRW — no other readers or writers) or 'shared' (SHRE — concurrent readers allowed)",
-					"enum":        []string{"exclusive", "shared"},
+					"description": "Lock type. 'exclusive' keeps other editors and writers out; reading stays possible.",
+					"enum":        []string{"exclusive"},
 				},
 				"encoding": map[string]any{
 					"type":        "string",
@@ -545,7 +554,7 @@ func NewReleaseDatasetEnqTool(clients *zosmf.ClientRegistry) mcp.ToolHandler {
 func (t *releaseDatasetEnqTool) Definition() mcp.Tool {
 	return mcp.Tool{
 		Name:        "zosmf_release_dataset_enq",
-		Description: "Release a previously acquired ENQ lock on a z/OS dataset. Pass the session_ref returned by zosmf_acquire_dataset_enq.",
+		Description: "Release an ENQ on a z/OS dataset without writing. Pass the session_ref returned by zosmf_acquire_dataset_enq. Not needed after a zosmf_write_dataset call with release_enq=true.",
 		Annotations: writeTool("Release Dataset ENQ", false, true, false),
 		InputSchema: mustJSON(map[string]any{
 			"type": "object",

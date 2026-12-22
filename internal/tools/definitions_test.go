@@ -174,6 +174,33 @@ func TestDatasetTools_Annotations(t *testing.T) {
 	}
 }
 
+// The server takes no ENQ on its own. Unless the descriptions lead there, a
+// model reads, writes back, and overwrites what someone saved in between.
+func TestDatasetTools_DescribeTheEditSequence(t *testing.T) {
+	reg := newTestRegistry(t)
+	for name, want := range map[string][]string{
+		"zosmf_read_dataset":        {"zosmf_acquire_dataset_enq"},
+		"zosmf_write_dataset":       {"zosmf_acquire_dataset_enq", "session_ref", "release_enq"},
+		"zosmf_acquire_dataset_enq": {"returns its content", "zosmf_write_dataset", "10 minutes", "zosmf_release_dataset_enq"},
+	} {
+		tool := findTool(t, reg, name)
+		for _, w := range want {
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("%s: description does not mention %q: %q", name, w, tool.Description)
+			}
+		}
+	}
+}
+
+// z/OSMF rejects the header value behind "shared" ("X-IBM-Obtain-ENQ value not
+// recognized"), so the schema must not offer it.
+func TestAcquireDatasetEnq_OffersOnlyWhatWorks(t *testing.T) {
+	tool := findTool(t, newTestRegistry(t), "zosmf_acquire_dataset_enq")
+	if got := systemEnum(t, tool, "enq_type"); len(got) != 1 || got[0] != "exclusive" {
+		t.Errorf("enq_type offers %v, want [exclusive]", got)
+	}
+}
+
 func TestCreateDataset_SaysItFailsOnExisting(t *testing.T) {
 	tool := findTool(t, newTestRegistry(t), "zosmf_create_dataset")
 	if !strings.Contains(tool.Description, "already exists") {

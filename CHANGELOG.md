@@ -41,6 +41,9 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Fixed
 
+- **The dataset tools describe how to edit safely.** `zosmf_write_dataset` did
+  not mention the ENQ, and `zosmf_acquire_dataset_enq` denied returning the
+  content. The `shared` lock type is no longer offered; z/OSMF rejects it.
 - **`zosmf_parmlib_validate` accepts only plain member types.** A crafted
   `member_type` could redirect its request to another z/OSMF service.
 - **`zosmf_tso_command` works with `tso_account`.** Every command ended in

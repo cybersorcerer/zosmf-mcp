@@ -10,8 +10,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Added
 
-- **`read_only: true` on a system** makes the server refuse every tool that can
-  change it, including operator and TSO commands, `zoau_exec` and job
+- **`read_only: true` on a system** makes the server refuse every changing tool
+  called for it, including operator and TSO commands, `zoau_exec` and job
   submission. It also covers the SSH system of the same name.
 - **`make build-all` builds `linux-arm64`**, so the release carries a binary
   for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
@@ -41,6 +41,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ### Fixed
 
+- **`zosmf_parmlib_validate` accepts only plain member types.** A crafted
+  `member_type` could redirect its request to another z/OSMF service.
 - **`zosmf_tso_command` works with `tso_account`.** Every command ended in
   `IKJ56602I COMMAND SYSTEM RESTARTING DUE TO ERROR`, because TSO depends on
   the order of the fields in the request.

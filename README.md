@@ -97,7 +97,7 @@ Apart from the `read_only` switch below, this server enforces no authorization o
 - Give the userid the **minimum** SAF/RACF permissions the tools you actually use require.
 - Do not reuse a systems-programmer or otherwise privileged userid.
 - Prefer a userid whose access is scoped to a dedicated HLQ.
-- Set [`read_only: true`](docs/configuration.md#read-only-systems) on systems the assistant should only inspect. The server then refuses every tool that can change them. This is a safeguard against mistakes, not a replacement for the permissions above.
+- Set [`read_only: true`](docs/configuration.md#read-only-systems) on systems the assistant should only inspect. The server then refuses every changing tool called for them; another writable system in the same sysplex can still reach them. This is a safeguard against mistakes, not a replacement for the permissions above.
 
 ### Network and credential exposure
 

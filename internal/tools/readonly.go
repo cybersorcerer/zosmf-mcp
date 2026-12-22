@@ -88,18 +88,21 @@ func (t *guardedTool) Execute(ctx context.Context, arguments json.RawMessage) (m
 	var args struct {
 		System    string `json:"system"`
 		SSHSystem string `json:"ssh_system"`
+		Target    string `json:"target"` // where zosmf_issue_command routes the command
 	}
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	name := args.System
+	names := []string{args.System, args.Target}
 	if t.param == "ssh_system" {
-		name = args.SSHSystem
+		names = []string{args.SSHSystem}
 	}
-	if name = strings.ToUpper(name); slices.Contains(t.readOnly, name) {
-		return mcp.ErrorResult(fmt.Sprintf(
-			"system %s is read-only in the server configuration (read_only: true); %s is not allowed there",
-			name, t.def.Name)), nil
+	for _, name := range names {
+		if name = strings.ToUpper(name); slices.Contains(t.readOnly, name) {
+			return mcp.ErrorResult(fmt.Sprintf(
+				"system %s is read-only in the server configuration (read_only: true); %s is not allowed there",
+				name, t.def.Name)), nil
+		}
 	}
 	return t.ToolHandler.Execute(ctx, arguments)
 }

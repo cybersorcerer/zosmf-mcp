@@ -146,7 +146,7 @@ systems:
     read_only: true
 ```
 
-The server then answers every call that could change `PROD` with an error, before anything reaches z/OS. Listing and reading keep working.
+The server then refuses every changing tool called for `PROD`, before anything reaches z/OS. Listing and reading keep working.
 
 - **Operator commands, TSO commands, `zoau_exec` and job submission are refused altogether**, even a harmless `D T`. The server does not judge single commands.
 - **The `ssh_systems` entry of the same name is read-only too.** An LPAR with a different name there needs its own `read_only: true`.
@@ -154,6 +154,8 @@ The server then answers every call that could change `PROD` with an error, befor
 - Writing tools no longer offer the system, and a tool with no writable system left disappears from the tool list.
 
 The server logs `system PROD: read-only` at startup. If that line is missing, check the spelling: an unknown key is ignored.
+
+**The switch protects the configured entry, not the machine behind it.** A writable system in the same sysplex can still change `PROD`, for example with `RO PROD,…`, routed JCL or shared disks. So can a second entry with another name for the same system. Mark those read-only too.
 
 This guards against mistakes of the AI client. It does not replace SAF/RACF permissions.
 

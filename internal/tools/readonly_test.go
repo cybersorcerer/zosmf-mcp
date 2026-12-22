@@ -188,3 +188,43 @@ func TestWithoutReadOnlyNothingChanges(t *testing.T) {
 		t.Errorf("zosmf_submit_job offers %v, want both systems", got)
 	}
 }
+
+// "target" sends an operator command on to another system of the sysplex.
+func TestReadOnlyRefusesCommandsRoutedToTheSystem(t *testing.T) {
+	reg, requests := readOnlyRegistry(t, true)
+
+	res := callTool(t, reg, "zosmf_issue_command", `{"system":"TEST","command":"P CICS","target":"main"}`)
+
+	if !res.IsError || resultText(res) != refusal("zosmf_issue_command") {
+		t.Errorf("IsError = %v, text = %q", res.IsError, resultText(res))
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("%d requests reached z/OSMF, want none", n)
+	}
+}
+
+// The member type becomes part of the URL of a PUT. Unchecked, it could lead
+// this read-only tool to the jobs or the files service.
+func TestParmlibValidateCannotLeaveItsService(t *testing.T) {
+	reg, requests := readOnlyRegistry(t, true)
+
+	for _, memberType := range []string{
+		"../../%72%65%73%74%6A%6F%62%73/%6A%6F%62%73?", "../../restjobs/jobs?", "BPXPRM/x", "BPXPRM?", "BPXPRM#", "%2E%2E", "..", "",
+	} {
+		args, err := json.Marshal(map[string]string{"system": "MAIN", "member_type": memberType, "content": "//X JOB"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := callTool(t, reg, "zosmf_parmlib_validate", string(args)); !res.IsError {
+			t.Errorf("%q: accepted", memberType)
+		}
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("%d requests reached z/OSMF, want none", n)
+	}
+
+	callTool(t, reg, "zosmf_parmlib_validate", `{"system":"MAIN","member_type":"bpxprm"}`)
+	if requests.Load() != 1 {
+		t.Error("a valid member type did not reach z/OSMF")
+	}
+}

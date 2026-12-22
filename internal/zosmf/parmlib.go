@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -47,9 +48,16 @@ type ParmlibValidateOptions struct {
 	Content string
 }
 
+// The member type becomes part of the URL. Anything but a plain name could
+// send the PUT to another z/OSMF service.
+var parmlibType = regexp.MustCompile(`^[A-Z0-9]{1,8}$`)
+
 // ValidateParmlib validates parmlib member syntax using the z/OSMF REST API.
 func (c *Client) ValidateParmlib(ctx context.Context, opts ParmlibValidateOptions) (*ParmlibValidateResult, error) {
 	memberType := strings.ToUpper(opts.MemberType)
+	if !parmlibType.MatchString(memberType) {
+		return nil, fmt.Errorf("invalid parmlib member type %q", opts.MemberType)
+	}
 	path := fmt.Sprintf("/zosmf/parmlib/v1/%s/validate", memberType)
 
 	var params []string

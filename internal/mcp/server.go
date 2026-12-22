@@ -194,7 +194,7 @@ func (s *Server) handleNotification(msg *JSONRPCMessage) {
 		}
 		s.mu.Unlock()
 	case "notifications/cancelled":
-		// Client cancelled a request — we could handle this in the future
+		// The transport stops the request; it knows which session it belongs to.
 		s.logger.Printf("received cancellation notification")
 	default:
 		s.logger.Printf("unknown notification: %s", msg.Method)

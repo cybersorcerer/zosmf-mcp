@@ -21,6 +21,7 @@ type HTTPTransport struct {
 	addr    string
 	logger  *log.Logger
 	apiKey  string
+	running runningRequests
 	handler MessageHandler
 
 	mu       sync.RWMutex
@@ -189,7 +190,7 @@ func (t *HTTPTransport) handlePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := t.handler(ctx, &msg)
+	resp := t.dispatch(ctx, sess.id, &msg)
 
 	if resp == nil {
 		w.WriteHeader(http.StatusAccepted)
@@ -209,13 +210,18 @@ func (t *HTTPTransport) handleBatchPost(ctx context.Context, w http.ResponseWrit
 
 	// Only a batch that initializes may come without a session.
 	initializes := slices.ContainsFunc(batch, func(m JSONRPCMessage) bool { return m.Method == "initialize" })
-	if !initializes && t.requireSession(w, r) == nil {
-		return
+	sessionID := ""
+	if !initializes {
+		sess := t.requireSession(w, r)
+		if sess == nil {
+			return
+		}
+		sessionID = sess.id
 	}
 
 	var responses []*JSONRPCMessage
 	for i := range batch {
-		resp := t.handler(ctx, &batch[i])
+		resp := t.dispatch(ctx, sessionID, &batch[i])
 		if resp != nil {
 			responses = append(responses, resp)
 		}
@@ -233,6 +239,17 @@ func (t *HTTPTransport) handleBatchPost(ctx context.Context, w http.ResponseWrit
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(responses)
+}
+
+// dispatch hands one message to the server and lets a later
+// notifications/cancelled of the same session stop it.
+func (t *HTTPTransport) dispatch(ctx context.Context, sessionID string, msg *JSONRPCMessage) *JSONRPCMessage {
+	if msg.Method == "notifications/cancelled" {
+		t.running.cancel(sessionID, msg.Params)
+	}
+	ctx, done := t.running.start(ctx, sessionID, msg)
+	defer done()
+	return t.handler(ctx, msg)
 }
 
 // requireSession returns the session the request names. Without a valid one

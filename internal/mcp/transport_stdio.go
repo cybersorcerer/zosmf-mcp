@@ -14,10 +14,11 @@ import (
 // StdioTransport implements the MCP stdio transport.
 // It reads newline-delimited JSON from stdin and writes responses to stdout.
 type StdioTransport struct {
-	reader io.Reader
-	writer io.Writer
-	logger *log.Logger
-	mu     sync.Mutex // protects writer
+	reader  io.Reader
+	writer  io.Writer
+	logger  *log.Logger
+	mu      sync.Mutex // protects writer
+	running runningRequests
 }
 
 func NewStdioTransport(logger *log.Logger) *StdioTransport {
@@ -51,7 +52,16 @@ func (t *StdioTransport) Run(ctx context.Context, handler MessageHandler) error 
 	}
 }
 
+// isSlow reports whether a request may wait for z/OS. Such requests run
+// concurrently, so that a ping or a cancellation is not stuck behind them.
+func isSlow(msg *JSONRPCMessage) bool {
+	return msg.Method == "tools/call" || msg.Method == "resources/read"
+}
+
 func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) error {
+	var calls sync.WaitGroup
+	defer calls.Wait() // stdin may close before the last response is written
+
 	scanner := bufio.NewScanner(t.reader)
 	// Allow up to 10MB per line for large spool content
 	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
@@ -70,7 +80,7 @@ func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) erro
 
 		// Try to parse as a batch (array) first
 		if line[0] == '[' {
-			t.handleBatch(ctx, line, handler)
+			t.handleBatch(ctx, &calls, line, handler)
 			continue
 		}
 
@@ -83,10 +93,23 @@ func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) erro
 			continue
 		}
 
-		resp := handler(ctx, &msg)
-		if resp != nil {
-			t.writeMessage(resp)
+		if msg.Method == "notifications/cancelled" {
+			t.running.cancel("", msg.Params)
 		}
+		if !isSlow(&msg) {
+			if resp := handler(ctx, &msg); resp != nil {
+				t.writeMessage(resp)
+			}
+			continue
+		}
+		reqCtx, done := t.running.start(ctx, "", &msg)
+		calls.Go(func() {
+			defer done()
+			// The client expects no response to a request it cancelled.
+			if resp := handler(reqCtx, &msg); resp != nil && reqCtx.Err() == nil {
+				t.writeMessage(resp)
+			}
+		})
 	}
 
 	if err := scanner.Err(); err != nil {
@@ -98,7 +121,7 @@ func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) erro
 	return nil
 }
 
-func (t *StdioTransport) handleBatch(ctx context.Context, data []byte, handler MessageHandler) {
+func (t *StdioTransport) handleBatch(ctx context.Context, calls *sync.WaitGroup, data []byte, handler MessageHandler) {
 	var batch []JSONRPCMessage
 	if err := json.Unmarshal(data, &batch); err != nil {
 		t.logger.Printf("failed to parse batch: %v", err)
@@ -107,16 +130,38 @@ func (t *StdioTransport) handleBatch(ctx context.Context, data []byte, handler M
 		return
 	}
 
-	var responses []*JSONRPCMessage
+	// Register every request before the first one runs, so that a
+	// cancellation finds those still waiting for their turn, too.
+	type request struct {
+		ctx  context.Context
+		done func()
+	}
+	requests := make([]request, len(batch))
+	slow := false
 	for i := range batch {
-		resp := handler(ctx, &batch[i])
-		if resp != nil {
-			responses = append(responses, resp)
+		if batch[i].Method == "notifications/cancelled" {
+			t.running.cancel("", batch[i].Params)
 		}
+		requests[i].ctx, requests[i].done = t.running.start(ctx, "", &batch[i])
+		slow = slow || isSlow(&batch[i])
 	}
 
-	if len(responses) > 0 {
-		t.writeBatch(responses)
+	run := func() {
+		var responses []*JSONRPCMessage
+		for i, req := range requests {
+			if resp := handler(req.ctx, &batch[i]); resp != nil && req.ctx.Err() == nil {
+				responses = append(responses, resp)
+			}
+			req.done()
+		}
+		if len(responses) > 0 {
+			t.writeBatch(responses)
+		}
+	}
+	if slow {
+		calls.Go(run)
+	} else {
+		run()
 	}
 }
 

@@ -64,6 +64,10 @@ func GuardToolResult(result *ToolCallResult, max int) bool {
 	for _, c := range result.Content {
 		size := len(c.Text) + len(c.Data)
 		switch {
+		case c.note:
+			// Notes are short and say how to read the rest of the result.
+			kept = append(kept, c)
+			shown += size
 		case size <= budget:
 			kept = append(kept, c)
 			budget -= size

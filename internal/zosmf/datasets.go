@@ -44,7 +44,7 @@ type DatasetMember struct {
 
 // ListDatasets lists datasets matching a given level pattern (e.g. "SYS1.PARM*").
 // volser and start are optional; pass empty strings to omit them.
-func (c *Client) ListDatasets(dslevel, volser, start string) ([]Dataset, error) {
+func (c *Client) ListDatasets(dslevel, volser, start string) (datasets []Dataset, moreRows bool, err error) {
 	q := url.Values{}
 	q.Set("dslevel", dslevel)
 	if volser != "" {
@@ -56,65 +56,67 @@ func (c *Client) ListDatasets(dslevel, volser, start string) ([]Dataset, error) 
 	reqURL := c.baseURL + "/zosmf/restfiles/ds?" + q.Encode()
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	req.Header.Set("X-IBM-Attributes", "base")
 
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request to list datasets failed: %w", err)
+		return nil, false, fmt.Errorf("request to list datasets failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := readLimited(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading dataset list response: %w", err)
+		return nil, false, fmt.Errorf("reading dataset list response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, c.httpError("list datasets", resp.StatusCode, body)
+		return nil, false, c.httpError("list datasets", resp.StatusCode, body)
 	}
 
 	var result struct {
-		Items []Dataset `json:"items"`
+		Items    []Dataset `json:"items"`
+		MoreRows bool      `json:"moreRows"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("parsing dataset list response: %w", err)
+		return nil, false, fmt.Errorf("parsing dataset list response: %w", err)
 	}
 
-	return result.Items, nil
+	return result.Items, result.MoreRows, nil
 }
 
 // ListMembers lists members of a PDS/PDSE dataset.
-func (c *Client) ListMembers(dataset string) ([]DatasetMember, error) {
+func (c *Client) ListMembers(dataset string) (members []DatasetMember, moreRows bool, err error) {
 	reqURL := c.baseURL + fmt.Sprintf("/zosmf/restfiles/ds/%s/member", url.PathEscape(dataset))
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	req.Header.Set("X-IBM-Attributes", "base")
 
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request to list members failed: %w", err)
+		return nil, false, fmt.Errorf("request to list members failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := readLimited(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading member list response: %w", err)
+		return nil, false, fmt.Errorf("reading member list response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, c.httpError("list members", resp.StatusCode, body)
+		return nil, false, c.httpError("list members", resp.StatusCode, body)
 	}
 
 	var result struct {
-		Items []DatasetMember `json:"items"`
+		Items    []DatasetMember `json:"items"`
+		MoreRows bool            `json:"moreRows"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("parsing member list response: %w", err)
+		return nil, false, fmt.Errorf("parsing member list response: %w", err)
 	}
 
-	return result.Items, nil
+	return result.Items, result.MoreRows, nil
 }
 
 // ReadDatasetResult is the structured result of a ReadDataset/ReadDatasetEx

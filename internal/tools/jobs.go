@@ -26,6 +26,10 @@ type listJobsArgs struct {
 	ExecData bool   `json:"exec_data,omitempty"`
 }
 
+// listJobsLimit is how many jobs z/OSMF returns when a request sets no
+// max-jobs. It is also the highest value max-jobs accepts.
+const listJobsLimit = 1000
+
 func NewListJobsTool(clients *zosmf.ClientRegistry) mcp.ToolHandler {
 	return &listJobsTool{clients: clients}
 }
@@ -91,7 +95,13 @@ func (t *listJobsTool) Execute(ctx context.Context, arguments json.RawMessage) (
 	}
 
 	data, _ := json.MarshalIndent(jobs, "", "  ")
-	return mcp.TextResult(string(data)), nil
+	result := mcp.TextResult(string(data))
+	if len(jobs) >= listJobsLimit {
+		result.Content = append(result.Content, mcp.NoteContent(fmt.Sprintf(
+			"[zosmf-mcp: LIST MAY BE INCOMPLETE, z/OSMF returns at most %d jobs and does not say whether more match. "+
+				"Narrow the request with owner, prefix or status.]", listJobsLimit)))
+	}
+	return result, nil
 }
 
 // --- Get Job ---

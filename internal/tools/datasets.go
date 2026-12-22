@@ -67,13 +67,19 @@ func (t *listDatasetsTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	datasets, err := client.ListDatasets(args.DSLevel, args.VolSer, args.Start)
+	datasets, moreRows, err := client.ListDatasets(args.DSLevel, args.VolSer, args.Start)
 	if err != nil {
 		return mcp.ErrorResult("failed to list datasets: " + err.Error()), nil
 	}
 
 	data, _ := json.MarshalIndent(datasets, "", "  ")
-	return mcp.TextResult(string(data)), nil
+	result := mcp.TextResult(string(data))
+	if moreRows {
+		result.Content = append(result.Content, mcp.NoteContent(fmt.Sprintf(
+			"[zosmf-mcp: INCOMPLETE LIST, z/OSMF returned only the first %d matching datasets. "+
+				"Use a more specific dslevel, or call again with 'start' set to the last dataset name shown.]", len(datasets))))
+	}
+	return result, nil
 }
 
 // --- List Members ---
@@ -123,13 +129,19 @@ func (t *listMembersTool) Execute(ctx context.Context, arguments json.RawMessage
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	members, err := client.ListMembers(args.Dataset)
+	members, moreRows, err := client.ListMembers(args.Dataset)
 	if err != nil {
 		return mcp.ErrorResult("failed to list members: " + err.Error()), nil
 	}
 
 	data, _ := json.MarshalIndent(members, "", "  ")
-	return mcp.TextResult(string(data)), nil
+	result := mcp.TextResult(string(data))
+	if moreRows {
+		result.Content = append(result.Content, mcp.NoteContent(fmt.Sprintf(
+			"[zosmf-mcp: INCOMPLETE LIST, z/OSMF returned only the first %d members. A member that is not listed "+
+				"may still exist: read it by name with zosmf_read_dataset to check.]", len(members))))
+	}
+	return result, nil
 }
 
 // --- Read Dataset ---

@@ -286,10 +286,19 @@ type Content struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Size        int64  `json:"size,omitempty"`
+
+	note bool // set by NoteContent; GuardToolResult never drops it
 }
 
 func TextContent(text string) Content {
 	return Content{Type: "text", Text: text}
+}
+
+// NoteContent is a short remark about a result, e.g. that it is incomplete.
+// It is a content item of its own so that the result itself stays parseable,
+// and it survives the result cap.
+func NoteContent(text string) Content {
+	return Content{Type: "text", Text: text, note: true}
 }
 
 func TextResult(text string) ToolCallResult {

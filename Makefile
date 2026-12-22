@@ -151,7 +151,7 @@ container-up: container-build
 	sleep 3; \
 	TUNNEL_IP=$$(container ls | awk '/^zosmf-tunnel/{print $$6}' | cut -d/ -f1); \
 	test -n "$$TUNNEL_IP" || { echo "tunnel container is not running — check: container logs zosmf-tunnel"; exit 1; }; \
-	echo "tunnel listening on $$TUNNEL_IP:1080"; \
+	echo "tunnel container started at $$TUNNEL_IP:1080"; \
 	ENVFILE=$$(mktemp -t zosmf-mcp-env); chmod 600 "$$ENVFILE"; \
 	trap 'rm -f "$$ENVFILE"' EXIT INT TERM; \
 	sed -E 's/^[[:space:]]*export[[:space:]]+//' .env | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' > "$$ENVFILE"; \
@@ -166,7 +166,13 @@ container-up: container-build
 	  -e ZOSMF_PROXY=socks5://$$TUNNEL_IP:1080 \
 	  -p 8081:8081 \
 	  $(CONTAINER_IMAGE) --transport streamable-http >/dev/null || exit 1; \
-	echo "MCP server listening on http://localhost:8081/mcp"
+	echo "MCP server listening on http://localhost:8081/mcp"; \
+	for i in 1 2 3 4 5 6 7 8 9 10; do \
+	  container exec zosmf-tunnel test -e /tmp/up 2>/dev/null && { echo "tunnel connected to $$JUMP_HOST"; exit 0; }; \
+	  sleep 1; \
+	done; \
+	echo "WARNING: the tunnel is not connected to $$JUMP_HOST yet, every z/OS request fails until it is." >&2; \
+	echo "It retries every $$RETRY seconds — check: container logs zosmf-tunnel" >&2
 
 # On a host that reaches z/OSMF itself there is nothing to tunnel: one
 # container, no SOCKS proxy. ZOSMF_PROXY is filtered out of the environment

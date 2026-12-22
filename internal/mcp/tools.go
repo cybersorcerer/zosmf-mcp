@@ -27,6 +27,16 @@ func NewToolRegistry() *ToolRegistry {
 }
 
 func (r *ToolRegistry) Register(handler ToolHandler) error {
+	return r.register(handler, true)
+}
+
+// RegisterHidden registers a tool that List leaves out. A client that calls it
+// anyway gets the handler's answer instead of "unknown tool".
+func (r *ToolRegistry) RegisterHidden(handler ToolHandler) error {
+	return r.register(handler, false)
+}
+
+func (r *ToolRegistry) register(handler ToolHandler, listed bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -35,7 +45,9 @@ func (r *ToolRegistry) Register(handler ToolHandler) error {
 		return fmt.Errorf("tool already registered: %s", name)
 	}
 	r.tools[name] = handler
-	r.order = append(r.order, name)
+	if listed {
+		r.order = append(r.order, name)
+	}
 	return nil
 }
 

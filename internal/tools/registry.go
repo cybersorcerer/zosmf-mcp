@@ -72,8 +72,14 @@ func RegisterAll(registry *mcp.ToolRegistry, clients *zosmf.ClientRegistry, cfg 
 		)
 	}
 
+	guard := newReadOnlyGuard(cfg)
 	for _, h := range handlers {
-		if err := registry.Register(h); err != nil {
+		h, listed := guard.wrap(h)
+		register := registry.Register
+		if !listed {
+			register = registry.RegisterHidden
+		}
+		if err := register(h); err != nil {
 			return err
 		}
 	}

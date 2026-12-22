@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,7 @@ func TestDo_BasicAuthWithoutPassword_ReturnsNoCredentialsMarker(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "")
 
-	_, err := c.Get("/zosmf/info")
+	_, err := c.Get(context.Background(), "/zosmf/info")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -48,7 +49,7 @@ func TestSetPassword_SubsequentRequestUsesNewPassword(t *testing.T) {
 
 	c.SetPassword("geheim")
 
-	if _, err := c.Get("/zosmf/info"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Fatalf("Get after SetPassword: %v", err)
 	}
 	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("user1:geheim"))
@@ -64,7 +65,7 @@ func TestDo_EmptyAuthType_SkipsCredentialCheck(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv) // auth leer — bestehender Helper aus datasets_test.go
 
-	if _, err := c.Get("/zosmf/info"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Errorf("Get with empty auth: %v", err)
 	}
 }
@@ -76,7 +77,7 @@ func TestGet_401_ReturnsAuthFailedMarker(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "falsch")
 
-	_, err := c.Get("/zosmf/info")
+	_, err := c.Get(context.Background(), "/zosmf/info")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -92,7 +93,7 @@ func TestGet_500_KeepsGenericErrorFormat(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "pw")
 
-	_, err := c.Get("/zosmf/info")
+	_, err := c.Get(context.Background(), "/zosmf/info")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -111,7 +112,7 @@ func TestWriteDataset_401_ReturnsAuthFailedMarker(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "falsch")
 
-	err := c.WriteDataset("MY.DATASET", "content", "", "", false)
+	err := c.WriteDataset(context.Background(), "MY.DATASET", "content", "", "", false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -127,7 +128,7 @@ func TestWriteDataset_500_KeepsGenericErrorFormat(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "pw")
 
-	err := c.WriteDataset("MY.DATASET", "content", "", "", false)
+	err := c.WriteDataset(context.Background(), "MY.DATASET", "content", "", "", false)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -149,7 +150,7 @@ func TestDo_MissingUsername_ReturnsNoCredentialsMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Get("/zosmf/info")
+	_, err = client.Get(context.Background(), "/zosmf/info")
 	if err == nil {
 		t.Fatal("expected error")
 	}

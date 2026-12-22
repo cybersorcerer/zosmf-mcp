@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -39,7 +40,7 @@ type HardcopyLogResponse struct {
 
 // IssueCommand issues a z/OS operator command synchronously via the z/OSMF Console API.
 // consoleName is the EMCS console name (use "defcn" for the default console).
-func (c *Client) IssueCommand(consoleName, cmd, system string) (*ConsoleResponse, error) {
+func (c *Client) IssueCommand(ctx context.Context, consoleName, cmd, system string) (*ConsoleResponse, error) {
 	if consoleName == "" {
 		consoleName = "defcn"
 	}
@@ -52,7 +53,7 @@ func (c *Client) IssueCommand(consoleName, cmd, system string) (*ConsoleResponse
 		reqBody["system"] = system
 	}
 
-	body, err := c.Put(path, reqBody)
+	body, err := c.Put(ctx, path, reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("issuing command: %w", err)
 	}
@@ -66,14 +67,14 @@ func (c *Client) IssueCommand(consoleName, cmd, system string) (*ConsoleResponse
 }
 
 // GetConsoleResponse retrieves a delayed console command response by key.
-func (c *Client) GetConsoleResponse(consoleName, responseKey string) (string, error) {
+func (c *Client) GetConsoleResponse(ctx context.Context, consoleName, responseKey string) (string, error) {
 	if consoleName == "" {
 		consoleName = "defcn"
 	}
 	path := fmt.Sprintf("/zosmf/restconsoles/consoles/%s/solmsgs/%s",
 		url.PathEscape(consoleName), url.PathEscape(responseKey))
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return "", fmt.Errorf("getting console response: %w", err)
 	}
@@ -122,7 +123,7 @@ func parseAgo(s string) (int64, error) {
 // timeRange: window size e.g. "10m", "1h" (default "10m")
 // direction: "forward" or "backward" (default "backward")
 // sysName:   only for syslog, filter by system name
-func (c *Client) GetHardcopyLog(source string, ago string, since time.Time, timeRange, direction, sysName string) (*HardcopyLogResponse, error) {
+func (c *Client) GetHardcopyLog(ctx context.Context, source string, ago string, since time.Time, timeRange, direction, sysName string) (*HardcopyLogResponse, error) {
 	var params []string
 
 	// Timestamp: ago takes priority over since
@@ -152,7 +153,7 @@ func (c *Client) GetHardcopyLog(source string, ago string, since time.Time, time
 
 	path := "/zosmf/restconsoles/v1/log?" + strings.Join(params, "&")
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("getting hardcopy log: %w", err)
 	}

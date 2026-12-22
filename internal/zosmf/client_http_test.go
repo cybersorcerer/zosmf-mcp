@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,7 @@ func TestClientSendsZOSMFHeadersAndBasicAuth(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	})
 
-	if _, err := c.Get("/zosmf/restfiles/ds"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/restfiles/ds"); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	if gotCSRF != "*" {
@@ -62,7 +63,7 @@ func TestClientMarksUnauthorized(t *testing.T) {
 		_, _ = w.Write([]byte("no"))
 	})
 
-	_, err := c.Get("/zosmf/restfiles/ds")
+	_, err := c.Get(context.Background(), "/zosmf/restfiles/ds")
 	if err == nil {
 		t.Fatal("expected an error for 401")
 	}
@@ -77,7 +78,7 @@ func TestClientReportsOtherStatusWithBody(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"data set not found"}`))
 	})
 
-	_, err := c.Get("/zosmf/restfiles/ds/NOPE")
+	_, err := c.Get(context.Background(), "/zosmf/restfiles/ds/NOPE")
 	if err == nil {
 		t.Fatal("expected an error for 404")
 	}
@@ -98,7 +99,7 @@ func TestClientRefusesOversizedBody(t *testing.T) {
 		}
 	})
 
-	_, err := c.Get("/zosmf/restfiles/ds/BIG")
+	_, err := c.Get(context.Background(), "/zosmf/restfiles/ds/BIG")
 	if !errors.Is(err, ErrResponseTooLarge) {
 		t.Fatalf("error = %v, want ErrResponseTooLarge", err)
 	}
@@ -109,7 +110,7 @@ func TestClientAcceptsBodyAtTheLimit(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("x", maxResponseBytes)))
 	})
 
-	body, err := c.Get("/zosmf/restfiles/ds/EXACT")
+	body, err := c.Get(context.Background(), "/zosmf/restfiles/ds/EXACT")
 	if err != nil {
 		t.Fatalf("a body of exactly the limit must pass: %v", err)
 	}
@@ -136,7 +137,7 @@ func TestClientWithoutPasswordFailsBeforeSending(t *testing.T) {
 		t.Fatalf("NewClient: %v", err)
 	}
 
-	_, err = c.Get("/zosmf/info")
+	_, err = c.Get(context.Background(), "/zosmf/info")
 	if err == nil {
 		t.Fatal("expected an error when no password is set")
 	}
@@ -154,7 +155,7 @@ func TestClientWithoutUserFailsBeforeSending(t *testing.T) {
 		t.Fatalf("NewClient: %v", err)
 	}
 
-	_, err = c.Get("/zosmf/info")
+	_, err = c.Get(context.Background(), "/zosmf/info")
 	if err == nil || !strings.Contains(err.Error(), "NO_CREDENTIALS(LEGACY)") {
 		t.Errorf("error = %v, want NO_CREDENTIALS(LEGACY)", err)
 	}
@@ -179,7 +180,7 @@ func TestSetPasswordAppliesToLaterRequests(t *testing.T) {
 	}
 
 	c.SetPassword("late-secret")
-	if _, err := c.Get("/zosmf/info"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Fatalf("Get after SetPassword: %v", err)
 	}
 	if gotPass != "late-secret" {
@@ -202,10 +203,10 @@ func TestClientKeepsSessionCookies(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	})
 
-	if _, err := c.Get("/zosmf/info"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Fatalf("first Get: %v", err)
 	}
-	if _, err := c.Get("/zosmf/info"); err != nil {
+	if _, err := c.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Fatalf("second Get: %v", err)
 	}
 	if !strings.Contains(second, "LtpaToken2=abc") {
@@ -225,7 +226,7 @@ func TestPostWithStatusReportsStatusAndBody(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"pending"}`))
 	})
 
-	status, body, err := c.PostWithStatus("/zosmf/swmgmt/csi", map[string]string{"zone": "GLOBAL"})
+	status, body, err := c.PostWithStatus(context.Background(), "/zosmf/swmgmt/csi", map[string]string{"zone": "GLOBAL"})
 	if err != nil {
 		t.Fatalf("PostWithStatus: %v", err)
 	}

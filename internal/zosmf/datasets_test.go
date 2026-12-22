@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,7 +29,7 @@ func TestReadDataset_NoSearch(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	content, err := c.ReadDataset("HLQ.SEQ", "")
+	content, err := c.ReadDataset(context.Background(), "HLQ.SEQ", "")
 	if err != nil {
 		t.Fatalf("ReadDataset: %v", err)
 	}
@@ -52,7 +53,7 @@ func TestReadDataset_WithEncoding(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	if _, err := c.ReadDataset("HLQ.SEQ", "IBM-1141"); err != nil {
+	if _, err := c.ReadDataset(context.Background(), "HLQ.SEQ", "IBM-1141"); err != nil {
 		t.Fatal(err)
 	}
 	if capturedHeader != "text;fileEncoding=IBM-1141" {
@@ -70,7 +71,7 @@ func TestReadDatasetEx_SearchInsensitiveDefault(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	res, err := c.ReadDatasetEx("HLQ.PDS(MEM)", "", "IKJEFT01", true, 0)
+	res, err := c.ReadDatasetEx(context.Background(), "HLQ.PDS(MEM)", "", "IKJEFT01", true, 0)
 	if err != nil {
 		t.Fatalf("ReadDatasetEx: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestReadDatasetEx_SearchCaseSensitive(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	if _, err := c.ReadDatasetEx("HLQ.SEQ", "", "Foo", false, 0); err != nil {
+	if _, err := c.ReadDatasetEx(context.Background(), "HLQ.SEQ", "", "Foo", false, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(capturedPath, "insensitive=false") {
@@ -119,7 +120,7 @@ func TestReadDatasetEx_MaxReturnSize(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	if _, err := c.ReadDatasetEx("HLQ.SEQ", "", "x", true, 10); err != nil {
+	if _, err := c.ReadDatasetEx(context.Background(), "HLQ.SEQ", "", "x", true, 10); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(capturedPath, "maxreturnsize=10") {
@@ -135,7 +136,7 @@ func TestReadDatasetEx_NotFound(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	res, err := c.ReadDatasetEx("HLQ.SEQ", "", "nomatch", true, 0)
+	res, err := c.ReadDatasetEx(context.Background(), "HLQ.SEQ", "", "nomatch", true, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func TestReadDatasetEx_PDSMemberPathEscape(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(srv)
 
-	if _, err := c.ReadDataset("SYS1.PARMLIB(IEASYS00)", ""); err != nil {
+	if _, err := c.ReadDataset(context.Background(), "SYS1.PARMLIB(IEASYS00)", ""); err != nil {
 		t.Fatal(err)
 	}
 	// parentheses around the member must NOT be percent-encoded for z/OSMF

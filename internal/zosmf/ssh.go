@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -67,8 +68,8 @@ func sshBaseArgs(cfg config.SSHSystemConfig) []string {
 	return args
 }
 
-func RunSSH(cfg config.SSHSystemConfig, command string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func RunSSH(ctx context.Context, cfg config.SSHSystemConfig, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	args := sshBaseArgs(cfg)
@@ -116,12 +117,44 @@ const SSHExitConnectionFailed = 255
 // ErrSSHTimeout is returned together with the output received so far.
 var ErrSSHTimeout = errors.New("no result within the timeout")
 
+// reportPID makes the remote side print the process ID of its login shell on
+// stderr before the command runs. sshd starts that shell as the leader of a
+// process group, so the ID addresses the command and all its children.
+// The inner sh keeps the line independent of the user's login shell.
+const reportPID = "sh -c 'echo zosmf-mcp-pid:$PPID >&2'; "
+
+var pidLine = regexp.MustCompile(`zosmf-mcp-pid:(\d+)\r?\n`)
+
+// splitPID takes the line printed by reportPID out of stderr.
+func splitPID(stderr string) (pid, rest string) {
+	m := pidLine.FindStringSubmatchIndex(stderr)
+	if m == nil {
+		return "", stderr
+	}
+	return stderr[m[2]:m[3]], stderr[:m[0]] + stderr[m[1]:]
+}
+
+// endRemote ends a cancelled command on the remote system; closing the
+// connection alone leaves it running. The returned error says what happened.
+func endRemote(cfg config.SSHSystemConfig, pid string) error {
+	if pid == "" {
+		return errors.New("cancelled before the command reported its process ID; it may not have started")
+	}
+	if _, err := RunSSH(context.Background(), cfg, "kill -s TERM -- -"+pid); err != nil {
+		return fmt.Errorf("cancelled, but process group %s may still be running: %w", pid, err)
+	}
+	return fmt.Errorf("cancelled, process group %s was sent SIGTERM", pid)
+}
+
 // RunSSHDetailed executes a remote command and returns stdout, stderr and exit code.
-func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds int) (SSHResult, error) {
+// When ctx is cancelled it also ends the command on the remote system; after
+// a timeout the command is left running.
+func RunSSHDetailed(ctx context.Context, cfg config.SSHSystemConfig, command string, timeoutSeconds int) (SSHResult, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 30
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
+	request := ctx
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 
 	args := sshBaseArgs(cfg)
@@ -135,14 +168,24 @@ func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds i
 		remoteCmd = strings.Join(exports, " && ") + " && " + command
 	}
 
-	args = append(args, fmt.Sprintf("%s@%s", cfg.Username, cfg.Host), remoteCmd)
+	args = append(args, fmt.Sprintf("%s@%s", cfg.Username, cfg.Host), reportPID+remoteCmd)
 
 	cmd := exec.CommandContext(ctx, "ssh", args...)
+	// A child of ssh, such as the ProxyCommand or a ControlPersist master, may
+	// keep the pipes open.
+	cmd.WaitDelay = 2 * time.Second
 	var stdoutBuf, stderrBuf strings.Builder
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // ssh itself succeeded
+	}
+	pid, stderr := splitPID(stderrBuf.String())
+	if err != nil && request.Err() != nil {
+		return SSHResult{}, endRemote(cfg, pid)
+	}
 	timedOut := err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded)
 	exitCode := 0
 	if err != nil {
@@ -155,7 +198,7 @@ func RunSSHDetailed(cfg config.SSHSystemConfig, command string, timeoutSeconds i
 
 	result := SSHResult{
 		Stdout:   strings.TrimRight(stdoutBuf.String(), "\n"),
-		Stderr:   strings.TrimRight(stderrBuf.String(), "\n"),
+		Stderr:   strings.TrimRight(stderr, "\n"),
 		ExitCode: exitCode,
 	}
 	if timedOut {

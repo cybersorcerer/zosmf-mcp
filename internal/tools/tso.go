@@ -82,7 +82,7 @@ func (t *tsoCommandTool) Execute(ctx context.Context, arguments json.RawMessage)
 		}
 	}
 
-	output, err := client.RunTSOCommand(args.Command, zosmf.TSOAddressSpace{
+	output, err := client.RunTSOCommand(ctx, args.Command, zosmf.TSOAddressSpace{
 		Account:  sysCfg.TSOAccount,
 		Proc:     sysCfg.TSOProc,
 		Charset:  sysCfg.TSOCharset,

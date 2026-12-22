@@ -110,7 +110,7 @@ func (t *parmlibValidateTool) Execute(ctx context.Context, arguments json.RawMes
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	result, err := client.ValidateParmlib(zosmf.ParmlibValidateOptions{
+	result, err := client.ValidateParmlib(ctx, zosmf.ParmlibValidateOptions{
 		MemberType:  args.MemberType,
 		Member:      args.Member,
 		Dataset:     args.Dataset,

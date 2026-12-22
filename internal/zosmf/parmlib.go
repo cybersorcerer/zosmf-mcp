@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -47,7 +48,7 @@ type ParmlibValidateOptions struct {
 }
 
 // ValidateParmlib validates parmlib member syntax using the z/OSMF REST API.
-func (c *Client) ValidateParmlib(opts ParmlibValidateOptions) (*ParmlibValidateResult, error) {
+func (c *Client) ValidateParmlib(ctx context.Context, opts ParmlibValidateOptions) (*ParmlibValidateResult, error) {
 	memberType := strings.ToUpper(opts.MemberType)
 	path := fmt.Sprintf("/zosmf/parmlib/v1/%s/validate", memberType)
 
@@ -87,9 +88,9 @@ func (c *Client) ValidateParmlib(opts ParmlibValidateOptions) (*ParmlibValidateR
 		err  error
 	)
 	if opts.Content != "" {
-		body, err = c.putRaw(path, []byte(opts.Content), "text/plain")
+		body, err = c.putRaw(ctx, path, []byte(opts.Content), "text/plain")
 	} else {
-		body, err = c.Put(path, nil)
+		body, err = c.Put(ctx, path, nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("parmlib validate: %w", err)
@@ -103,9 +104,9 @@ func (c *Client) ValidateParmlib(opts ParmlibValidateOptions) (*ParmlibValidateR
 }
 
 // putRaw performs a PUT with a raw byte body and explicit content type.
-func (c *Client) putRaw(path string, body []byte, contentType string) ([]byte, error) {
+func (c *Client) putRaw(ctx context.Context, path string, body []byte, contentType string) ([]byte, error) {
 	url := c.baseURL + path
-	req, err := http.NewRequest(http.MethodPut, url, strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, strings.NewReader(string(body)))
 	if err != nil {
 		return nil, err
 	}

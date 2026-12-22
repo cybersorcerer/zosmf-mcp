@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -162,7 +163,32 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 		req.SetBasicAuth(auth.Username, auth.Password)
 	}
 
+	if mustFinish(req) {
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
+		req = req.WithContext(context.WithoutCancel(req.Context()))
+	}
 	return c.httpClient.Do(req)
+}
+
+// mustFinish reports whether a request, once sent, is not aborted by a
+// cancellation. Aborting a change leaves it in an unknown state, or loses the
+// job ID or the lock reference that only the response carries. The client's
+// own timeout still applies.
+func mustFinish(req *http.Request) bool {
+	return req.Method != http.MethodGet ||
+		req.Header.Get("X-IBM-Obtain-ENQ") != "" || req.Header.Get("X-IBM-Release-ENQ") != ""
+}
+
+// sleep waits for d or until ctx is cancelled.
+func sleep(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // maxResponseBytes caps how much of any z/OSMF response body is read into
@@ -202,9 +228,9 @@ func (c *Client) httpError(path string, status int, body []byte) error {
 }
 
 // Get performs a GET request to the given z/OSMF API path.
-func (c *Client) Get(path string) ([]byte, error) {
+func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
 	url := c.baseURL + path
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -228,19 +254,19 @@ func (c *Client) Get(path string) ([]byte, error) {
 }
 
 // Put performs a PUT request to the given z/OSMF API path with a JSON body.
-func (c *Client) Put(path string, body any) ([]byte, error) {
-	return c.doWithBody(http.MethodPut, path, body)
+func (c *Client) Put(ctx context.Context, path string, body any) ([]byte, error) {
+	return c.doWithBody(ctx, http.MethodPut, path, body)
 }
 
 // Post performs a POST request to the given z/OSMF API path with a JSON body.
-func (c *Client) Post(path string, body any) ([]byte, error) {
-	return c.doWithBody(http.MethodPost, path, body)
+func (c *Client) Post(ctx context.Context, path string, body any) ([]byte, error) {
+	return c.doWithBody(ctx, http.MethodPost, path, body)
 }
 
 // Delete performs a DELETE request to the given z/OSMF API path.
-func (c *Client) Delete(path string) ([]byte, error) {
+func (c *Client) Delete(ctx context.Context, path string) ([]byte, error) {
 	url := c.baseURL + path
-	req, err := http.NewRequest(http.MethodDelete, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -264,14 +290,14 @@ func (c *Client) Delete(path string) ([]byte, error) {
 }
 
 // PostWithStatus performs a POST and returns the status code along with the body.
-func (c *Client) PostWithStatus(path string, body any) (int, []byte, error) {
-	return c.doWithBodyAndStatus(http.MethodPost, path, body)
+func (c *Client) PostWithStatus(ctx context.Context, path string, body any) (int, []byte, error) {
+	return c.doWithBodyAndStatus(ctx, http.MethodPost, path, body)
 }
 
 // GetWithStatus performs a GET to a full URL and returns status code and body.
 // Used for polling async status URLs.
-func (c *Client) GetWithStatus(fullURL string) (int, []byte, error) {
-	req, err := http.NewRequest(http.MethodGet, fullURL, nil)
+func (c *Client) GetWithStatus(ctx context.Context, fullURL string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -290,14 +316,14 @@ func (c *Client) GetWithStatus(fullURL string) (int, []byte, error) {
 	return resp.StatusCode, respBody, nil
 }
 
-func (c *Client) doWithBodyAndStatus(method, path string, body any) (int, []byte, error) {
+func (c *Client) doWithBodyAndStatus(ctx context.Context, method, path string, body any) (int, []byte, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return 0, nil, fmt.Errorf("marshaling request body: %w", err)
 	}
 
 	url := c.baseURL + path
-	req, err := http.NewRequest(method, url, strings.NewReader(string(jsonBody)))
+	req, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(string(jsonBody)))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -320,14 +346,14 @@ func (c *Client) doWithBodyAndStatus(method, path string, body any) (int, []byte
 	return resp.StatusCode, respBody, nil
 }
 
-func (c *Client) doWithBody(method, path string, body any) ([]byte, error) {
+func (c *Client) doWithBody(ctx context.Context, method, path string, body any) ([]byte, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling request body: %w", err)
 	}
 
 	url := c.baseURL + path
-	req, err := http.NewRequest(method, url, strings.NewReader(string(jsonBody)))
+	req, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(string(jsonBody)))
 	if err != nil {
 		return nil, err
 	}

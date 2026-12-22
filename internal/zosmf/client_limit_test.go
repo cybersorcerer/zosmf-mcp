@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -34,7 +35,7 @@ func TestGet_OversizedResponseIsRejected(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "secret")
 
-	_, err := c.Get("/zosmf/restfiles/ds/HUGE.DATASET")
+	_, err := c.Get(context.Background(), "/zosmf/restfiles/ds/HUGE.DATASET")
 	if err == nil {
 		t.Fatal("expected an error for an oversized response, got nil")
 	}
@@ -48,7 +49,7 @@ func TestGet_ResponseAtTheLimitIsAccepted(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "secret")
 
-	body, err := c.Get("/zosmf/restfiles/ds/BIG.DATASET")
+	body, err := c.Get(context.Background(), "/zosmf/restfiles/ds/BIG.DATASET")
 	if err != nil {
 		t.Fatalf("a body of exactly the limit must be accepted: %v", err)
 	}
@@ -62,7 +63,7 @@ func TestReadUSSFile_OversizedResponseIsRejected(t *testing.T) {
 	defer srv.Close()
 	c := newBasicAuthTestClient(srv, "secret")
 
-	_, err := c.ReadUSSFile("/u/user1/huge.bin", "")
+	_, err := c.ReadUSSFile(context.Background(), "/u/user1/huge.bin", "")
 	if err == nil {
 		t.Fatal("expected an error for an oversized response, got nil")
 	}

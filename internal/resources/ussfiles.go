@@ -31,7 +31,7 @@ func (h *ussHandler) Matches(uri string) bool {
 	return err == nil && ref.Kind == KindUSS
 }
 
-func (h *ussHandler) Read(_ context.Context, uri string) (mcp.ResourceContents, error) {
+func (h *ussHandler) Read(ctx context.Context, uri string) (mcp.ResourceContents, error) {
 	ref, err := ParseURI(uri)
 	if err != nil {
 		return mcp.ResourceContents{}, err
@@ -42,7 +42,7 @@ func (h *ussHandler) Read(_ context.Context, uri string) (mcp.ResourceContents, 
 		return mcp.ResourceContents{}, err
 	}
 
-	body, err := client.ReadUSSFile(ref.Path, "")
+	body, err := client.ReadUSSFile(ctx, ref.Path, "")
 	if err != nil {
 		return mcp.ResourceContents{}, describeZOSMFError(err, "USS path "+ref.Path)
 	}

@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -59,15 +60,15 @@ type tsoServiceResponse struct {
 }
 
 // RunTSOCommand runs one TSO/E command and returns its output.
-func (c *Client) RunTSOCommand(cmd string, as TSOAddressSpace) (string, error) {
+func (c *Client) RunTSOCommand(ctx context.Context, cmd string, as TSOAddressSpace) (string, error) {
 	if as.Account == "" {
-		return c.runTSOCommandStateless(cmd)
+		return c.runTSOCommandStateless(ctx, cmd)
 	}
-	return c.runTSOCommandInAddressSpace(cmd, as)
+	return c.runTSOCommandInAddressSpace(ctx, cmd, as)
 }
 
-func (c *Client) runTSOCommandStateless(cmd string) (string, error) {
-	body, err := c.Put("/zosmf/tsoApp/v1/tso", map[string]any{"tsoCmd": cmd})
+func (c *Client) runTSOCommandStateless(ctx context.Context, cmd string) (string, error) {
+	body, err := c.Put(ctx, "/zosmf/tsoApp/v1/tso", map[string]any{"tsoCmd": cmd})
 	if err != nil {
 		return "", fmt.Errorf("executing TSO command: %w", err)
 	}
@@ -89,7 +90,7 @@ func (c *Client) runTSOCommandStateless(cmd string) (string, error) {
 // runTSOCommandInAddressSpace starts an address space with the configured
 // settings, sends the command, collects its output and stops the address
 // space again.
-func (c *Client) runTSOCommandInAddressSpace(cmd string, as TSOAddressSpace) (string, error) {
+func (c *Client) runTSOCommandInAddressSpace(ctx context.Context, cmd string, as TSOAddressSpace) (string, error) {
 	proc := orDefault(as.Proc, defaultTSOProc)
 	query := url.Values{
 		"acct":  {as.Account},
@@ -101,7 +102,7 @@ func (c *Client) runTSOCommandInAddressSpace(cmd string, as TSOAddressSpace) (st
 		"rsize": {tsoRegionSize},
 	}
 	start, err := c.tsoCall(func() ([]byte, error) {
-		return c.requestWithoutBody(http.MethodPost, "/zosmf/tsoApp/tso?"+query.Encode())
+		return c.requestWithoutBody(ctx, http.MethodPost, "/zosmf/tsoApp/tso?"+query.Encode())
 	})
 	if err != nil {
 		return "", fmt.Errorf("starting a TSO address space: %w", err)
@@ -110,10 +111,11 @@ func (c *Client) runTSOCommandInAddressSpace(cmd string, as TSOAddressSpace) (st
 		return "", fmt.Errorf("starting a TSO address space: z/OSMF returned no servlet key")
 	}
 	path := "/zosmf/tsoApp/tso/" + url.PathEscape(start.ServletKey)
-	// Best effort: z/OSMF also ends an address space that stays idle.
-	defer func() { _, _ = c.Delete(path) }()
+	// Best effort: z/OSMF also ends an address space that stays idle. A
+	// cancelled command needs this most, it ends with its address space.
+	defer func() { _, _ = c.Delete(context.WithoutCancel(ctx), path) }()
 
-	logon, err := c.collectTSO(path, start)
+	logon, err := c.collectTSO(ctx, path, start)
 	if err != nil {
 		return "", fmt.Errorf("starting a TSO address space: %w", err)
 	}
@@ -124,14 +126,14 @@ func (c *Client) runTSOCommandInAddressSpace(cmd string, as TSOAddressSpace) (st
 	}
 
 	sent, err := c.tsoCall(func() ([]byte, error) {
-		return c.Put(path+"?readReply=false", map[string]any{
+		return c.Put(ctx, path+"?readReply=false", map[string]any{
 			"TSO RESPONSE": map[string]string{"VERSION": "0100", "DATA": cmd},
 		})
 	})
 	if err != nil {
 		return "", fmt.Errorf("sending the TSO command: %w", err)
 	}
-	out, err := c.collectTSO(path, sent)
+	out, err := c.collectTSO(ctx, path, sent)
 	if err != nil {
 		return "", fmt.Errorf("reading the TSO command's output: %w", err)
 	}
@@ -141,7 +143,7 @@ func (c *Client) runTSOCommandInAddressSpace(cmd string, as TSOAddressSpace) (st
 // collectTSO gathers TSO messages, polling the address space, until TSO
 // prompts for input again. A prompt that comes before any message ends the
 // previous exchange, not this one, and is skipped — as Zowe CLI does.
-func (c *Client) collectTSO(path string, resp tsoServiceResponse) ([]string, error) {
+func (c *Client) collectTSO(ctx context.Context, path string, resp tsoServiceResponse) ([]string, error) {
 	deadline := time.Now().Add(tsoTimeout)
 	var lines []string
 	for {
@@ -156,9 +158,11 @@ func (c *Client) collectTSO(path string, resp tsoServiceResponse) ([]string, err
 			return lines, fmt.Errorf("no TSO prompt within %s", tsoTimeout)
 		}
 		if len(resp.TSOData) == 0 {
-			time.Sleep(tsoPollInterval)
+			if err := sleep(ctx, tsoPollInterval); err != nil {
+				return lines, err
+			}
 		}
-		next, err := c.tsoCall(func() ([]byte, error) { return c.Get(path) })
+		next, err := c.tsoCall(func() ([]byte, error) { return c.Get(ctx, path) })
 		if err != nil {
 			return lines, err
 		}
@@ -185,8 +189,8 @@ func (c *Client) tsoCall(request func() ([]byte, error)) (tsoServiceResponse, er
 
 // requestWithoutBody sends a request that carries no body at all — starting
 // an address space is a POST with its parameters in the query string only.
-func (c *Client) requestWithoutBody(method, path string) ([]byte, error) {
-	req, err := http.NewRequest(method, c.baseURL+path, nil)
+func (c *Client) requestWithoutBody(ctx context.Context, method, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
 	if err != nil {
 		return nil, err
 	}

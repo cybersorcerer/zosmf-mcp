@@ -58,7 +58,7 @@ func (t *listUSSFilesTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	files, err := client.ListUSSFiles(args.Path)
+	files, err := client.ListUSSFiles(ctx, args.Path)
 	if err != nil {
 		return mcp.ErrorResult("failed to list USS files: " + err.Error()), nil
 	}
@@ -119,7 +119,7 @@ func (t *readUSSFileTool) Execute(ctx context.Context, arguments json.RawMessage
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	content, err := client.ReadUSSFile(args.Path, args.Tag)
+	content, err := client.ReadUSSFile(ctx, args.Path, args.Tag)
 	if err != nil {
 		return mcp.ErrorResult("failed to read USS file: " + err.Error()), nil
 	}
@@ -191,7 +191,7 @@ func (t *writeUSSFileTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.WriteUSSFile(args.Path, args.Content, args.Tag); err != nil {
+	if err := client.WriteUSSFile(ctx, args.Path, args.Content, args.Tag); err != nil {
 		return mcp.ErrorResult("failed to write USS file: " + err.Error()), nil
 	}
 
@@ -256,7 +256,7 @@ func (t *createUSSFileTool) Execute(ctx context.Context, arguments json.RawMessa
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.CreateUSSFile(args.Path, args.FileType, args.Mode); err != nil {
+	if err := client.CreateUSSFile(ctx, args.Path, args.FileType, args.Mode); err != nil {
 		return mcp.ErrorResult("failed to create USS file: " + err.Error()), nil
 	}
 
@@ -313,7 +313,7 @@ func (t *deleteUSSFileTool) Execute(ctx context.Context, arguments json.RawMessa
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.DeleteUSSFile(args.Path, args.Recursive); err != nil {
+	if err := client.DeleteUSSFile(ctx, args.Path, args.Recursive); err != nil {
 		return mcp.ErrorResult("failed to delete USS file: " + err.Error()), nil
 	}
 

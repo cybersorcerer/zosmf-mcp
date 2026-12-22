@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -51,10 +52,10 @@ type asyncResult struct {
 // QueryCSI executes an SMP/E CSI query against the z/OSMF SMP/E REST API.
 // The API is asynchronous: it returns 202 with a status URL, which must be
 // polled until the result is ready (200).
-func (c *Client) QueryCSI(req CSIQueryRequest) (*CSIQueryResponse, error) {
+func (c *Client) QueryCSI(ctx context.Context, req CSIQueryRequest) (*CSIQueryResponse, error) {
 	path := fmt.Sprintf("/zosmf/swmgmt/csi/csiquery/%s", url.PathEscape(req.CSIDataset))
 
-	statusCode, body, err := c.PostWithStatus(path, req)
+	statusCode, body, err := c.PostWithStatus(ctx, path, req)
 	if err != nil {
 		return nil, fmt.Errorf("CSI query failed: %w", err)
 	}
@@ -68,7 +69,7 @@ func (c *Client) QueryCSI(req CSIQueryRequest) (*CSIQueryResponse, error) {
 		if async.StatusURL == "" {
 			return nil, fmt.Errorf("202 response missing statusurl")
 		}
-		body, err = c.pollStatusURL(async.StatusURL)
+		body, err = c.pollStatusURL(ctx, async.StatusURL)
 		if err != nil {
 			return nil, fmt.Errorf("polling CSI result: %w", err)
 		}
@@ -97,14 +98,16 @@ func (c *Client) QueryCSI(req CSIQueryRequest) (*CSIQueryResponse, error) {
 
 // pollStatusURL polls a z/OSMF async status URL until the result is ready.
 // Returns 200 response body on success. Polls up to 60 seconds.
-func (c *Client) pollStatusURL(statusURL string) ([]byte, error) {
+func (c *Client) pollStatusURL(ctx context.Context, statusURL string) ([]byte, error) {
 	const maxAttempts = 30
 	const pollInterval = 2 * time.Second
 
 	for i := 0; i < maxAttempts; i++ {
-		time.Sleep(pollInterval)
+		if err := sleep(ctx, pollInterval); err != nil {
+			return nil, err
+		}
 
-		statusCode, body, err := c.GetWithStatus(statusURL)
+		statusCode, body, err := c.GetWithStatus(ctx, statusURL)
 		if err != nil {
 			return nil, err
 		}

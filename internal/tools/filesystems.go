@@ -62,7 +62,7 @@ func (t *listFilesystemsTool) Execute(ctx context.Context, arguments json.RawMes
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	filesystems, err := client.ListFilesystems(args.FSName, args.Path)
+	filesystems, err := client.ListFilesystems(ctx, args.FSName, args.Path)
 	if err != nil {
 		return mcp.ErrorResult("failed to list filesystems: " + err.Error()), nil
 	}
@@ -138,7 +138,7 @@ func (t *mountFilesystemTool) Execute(ctx context.Context, arguments json.RawMes
 		mode = "rdwr"
 	}
 
-	if err := client.MountFilesystem(args.FSName, args.MountPoint, args.FSType, mode); err != nil {
+	if err := client.MountFilesystem(ctx, args.FSName, args.MountPoint, args.FSType, mode); err != nil {
 		return mcp.ErrorResult("failed to mount filesystem: " + err.Error()), nil
 	}
 
@@ -192,7 +192,7 @@ func (t *unmountFilesystemTool) Execute(ctx context.Context, arguments json.RawM
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.UnmountFilesystem(args.FSName); err != nil {
+	if err := client.UnmountFilesystem(ctx, args.FSName); err != nil {
 		return mcp.ErrorResult("failed to unmount filesystem: " + err.Error()), nil
 	}
 
@@ -304,7 +304,7 @@ func (t *createZFSTool) Execute(ctx context.Context, arguments json.RawMessage) 
 		Volumes:         args.Volumes,
 	}
 
-	if err := client.CreateZFS(args.ZFSName, req); err != nil {
+	if err := client.CreateZFS(ctx, args.ZFSName, req); err != nil {
 		return mcp.ErrorResult("failed to create zFS: " + err.Error()), nil
 	}
 
@@ -356,7 +356,7 @@ func (t *deleteZFSTool) Execute(ctx context.Context, arguments json.RawMessage) 
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.DeleteZFS(args.ZFSName); err != nil {
+	if err := client.DeleteZFS(ctx, args.ZFSName); err != nil {
 		return mcp.ErrorResult("failed to delete zFS: " + err.Error()), nil
 	}
 

@@ -166,7 +166,7 @@ func (t *queryCSITool) Execute(ctx context.Context, arguments json.RawMessage) (
 		subentries = []string{strings.Join(requestedSubs, ",")}
 	}
 
-	resp, err := client.QueryCSI(zosmf.CSIQueryRequest{
+	resp, err := client.QueryCSI(ctx, zosmf.CSIQueryRequest{
 		CSIDataset: csiDataset,
 		Zones:      zones,
 		Entries:    entries,

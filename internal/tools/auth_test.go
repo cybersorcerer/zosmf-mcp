@@ -45,7 +45,7 @@ func TestSetPasswordTool_UpdatesClientPassword(t *testing.T) {
 		t.Error("result text must not contain the password")
 	}
 
-	if _, err := client.Get("/zosmf/info"); err != nil {
+	if _, err := client.Get(context.Background(), "/zosmf/info"); err != nil {
 		t.Fatalf("Get after set_password: %v", err)
 	}
 	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("user1:geheim"))

@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ func testSSHSystem() config.SSHSystemConfig {
 func TestRunSSHPassesTargetAndCommand(t *testing.T) {
 	argsFile := fakeSSH(t, "", "", 0)
 
-	if _, err := RunSSH(testSSHSystem(), "zinfo -j"); err != nil {
+	if _, err := RunSSH(context.Background(), testSSHSystem(), "zinfo -j"); err != nil {
 		t.Fatalf("RunSSH: %v", err)
 	}
 
@@ -75,7 +76,7 @@ func TestRunSSHPrefixesTheConfiguredEnvironment(t *testing.T) {
 		"ZOAU_HOME": "/var/devops/zoautil",
 		"PATH":      "/var/devops/zoautil/bin:/bin",
 	}
-	if _, err := RunSSH(cfg, "zinfo"); err != nil {
+	if _, err := RunSSH(context.Background(), cfg, "zinfo"); err != nil {
 		t.Fatalf("RunSSH: %v", err)
 	}
 
@@ -97,7 +98,7 @@ func TestRunSSHPrefixesTheConfiguredEnvironment(t *testing.T) {
 func TestRunSSHTrimsTrailingNewline(t *testing.T) {
 	fakeSSH(t, "line one\nline two\n\n", "", 0)
 
-	out, err := RunSSH(testSSHSystem(), "zinfo")
+	out, err := RunSSH(context.Background(), testSSHSystem(), "zinfo")
 	if err != nil {
 		t.Fatalf("RunSSH: %v", err)
 	}
@@ -111,7 +112,7 @@ func TestRunSSHTrimsTrailingNewline(t *testing.T) {
 func TestRunSSHReportsMissingZOAU(t *testing.T) {
 	fakeSSH(t, "", "zinfo: not found", 127)
 
-	_, err := RunSSH(testSSHSystem(), "zinfo")
+	_, err := RunSSH(context.Background(), testSSHSystem(), "zinfo")
 	if err == nil {
 		t.Fatal("expected an error for exit code 127")
 	}
@@ -123,7 +124,7 @@ func TestRunSSHReportsMissingZOAU(t *testing.T) {
 func TestRunSSHSurfacesStderr(t *testing.T) {
 	fakeSSH(t, "", "Permission denied, please try again.", 255)
 
-	_, err := RunSSH(testSSHSystem(), "zinfo")
+	_, err := RunSSH(context.Background(), testSSHSystem(), "zinfo")
 	if err == nil {
 		t.Fatal("expected an error for exit code 255")
 	}
@@ -135,7 +136,7 @@ func TestRunSSHSurfacesStderr(t *testing.T) {
 func TestRunSSHDetailedReturnsAllThreeChannels(t *testing.T) {
 	fakeSSH(t, "the output\n", "the warning\n", 8)
 
-	res, err := RunSSHDetailed(testSSHSystem(), "zinfo", 5)
+	res, err := RunSSHDetailed(context.Background(), testSSHSystem(), "zinfo", 5)
 	if err != nil {
 		t.Fatalf("RunSSHDetailed: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestRunSSHDetailedReturnsAllThreeChannels(t *testing.T) {
 func TestRunSSHDetailedTreatsNonZeroExitAsResult(t *testing.T) {
 	fakeSSH(t, "", "no such file", 2)
 
-	res, err := RunSSHDetailed(testSSHSystem(), "cat /u/nope", 5)
+	res, err := RunSSHDetailed(context.Background(), testSSHSystem(), "cat /u/nope", 5)
 	if err != nil {
 		t.Fatalf("a non-zero exit must not be an error: %v", err)
 	}
@@ -170,7 +171,7 @@ func TestRunSSHDetailedPassesTheProxyCommand(t *testing.T) {
 	cfg := testSSHSystem()
 	cfg.KeyFile = "/keys/zos1"
 	cfg.ProxyJump = &config.SSHProxyJumpConfig{Enabled: true, Host: "jump@jumphost.example.com"}
-	if _, err := RunSSHDetailed(cfg, "zinfo", 5); err != nil {
+	if _, err := RunSSHDetailed(context.Background(), cfg, "zinfo", 5); err != nil {
 		t.Fatalf("RunSSHDetailed: %v", err)
 	}
 

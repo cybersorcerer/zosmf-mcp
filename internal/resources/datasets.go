@@ -31,7 +31,7 @@ func (h *datasetHandler) Matches(uri string) bool {
 	return err == nil && ref.Kind == KindDataset
 }
 
-func (h *datasetHandler) Read(_ context.Context, uri string) (mcp.ResourceContents, error) {
+func (h *datasetHandler) Read(ctx context.Context, uri string) (mcp.ResourceContents, error) {
 	ref, err := ParseURI(uri)
 	if err != nil {
 		return mcp.ResourceContents{}, err
@@ -42,7 +42,7 @@ func (h *datasetHandler) Read(_ context.Context, uri string) (mcp.ResourceConten
 		return mcp.ResourceContents{}, err
 	}
 
-	body, err := client.ReadDataset(ref.Dataset, "")
+	body, err := client.ReadDataset(ctx, ref.Dataset, "")
 	if err != nil {
 		return mcp.ResourceContents{}, describeZOSMFError(err, "dataset "+ref.Dataset)
 	}

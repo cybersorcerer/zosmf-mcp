@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,11 +26,11 @@ type USSFile struct {
 }
 
 // ListUSSFiles lists files in a USS directory, including file tags.
-func (c *Client) ListUSSFiles(path string) ([]USSFile, error) {
+func (c *Client) ListUSSFiles(ctx context.Context, path string) ([]USSFile, error) {
 	apiPath := "/zosmf/restfiles/fs?path=" + url.QueryEscape(path)
 
 	reqURL := c.baseURL + apiPath
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -94,11 +95,11 @@ func dataTypeForTag(tag string) string {
 // ReadUSSFile reads the content of a USS file.
 // tag is the file tag from ListUSSFiles (e.g. "t IBM-1047", "t UTF-8", "b", "-").
 // Pass an empty string to use the z/OSMF default (text conversion).
-func (c *Client) ReadUSSFile(path, tag string) (string, error) {
+func (c *Client) ReadUSSFile(ctx context.Context, path, tag string) (string, error) {
 	apiPath := ussAPIPath(path)
 
 	reqURL := c.baseURL + apiPath
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return "", err
 	}
@@ -124,11 +125,11 @@ func (c *Client) ReadUSSFile(path, tag string) (string, error) {
 
 // WriteUSSFile writes content to a USS file.
 // tag is the file tag from ListUSSFiles — used to set the correct X-IBM-Data-Type header.
-func (c *Client) WriteUSSFile(path, content, tag string) error {
+func (c *Client) WriteUSSFile(ctx context.Context, path, content, tag string) error {
 	apiPath := ussAPIPath(path)
 
 	reqURL := c.baseURL + apiPath
-	req, err := http.NewRequest(http.MethodPut, reqURL, strings.NewReader(content))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, reqURL, strings.NewReader(content))
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func (c *Client) WriteUSSFile(path, content, tag string) error {
 // CreateUSSFile creates a new USS file or directory.
 // fileType: "file" or "dir"
 // mode: permissions string e.g. "rwxr-xr-x" (optional, defaults to "rwxr-xr-x" for dir, "rw-r--r--" for file)
-func (c *Client) CreateUSSFile(path, fileType, mode string) error {
+func (c *Client) CreateUSSFile(ctx context.Context, path, fileType, mode string) error {
 	apiPath := ussAPIPath(path)
 
 	if mode == "" {
@@ -172,7 +173,7 @@ func (c *Client) CreateUSSFile(path, fileType, mode string) error {
 		"mode": mode,
 	}
 
-	body, err := c.Post(apiPath, reqBody)
+	body, err := c.Post(ctx, apiPath, reqBody)
 	if err != nil {
 		return fmt.Errorf("create USS file failed: %w", err)
 	}
@@ -182,11 +183,11 @@ func (c *Client) CreateUSSFile(path, fileType, mode string) error {
 
 // DeleteUSSFile deletes a USS file or directory.
 // recursive: if true, delete non-empty directories recursively
-func (c *Client) DeleteUSSFile(path string, recursive bool) error {
+func (c *Client) DeleteUSSFile(ctx context.Context, path string, recursive bool) error {
 	apiPath := ussAPIPath(path)
 
 	reqURL := c.baseURL + apiPath
-	req, err := http.NewRequest(http.MethodDelete, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, reqURL, nil)
 	if err != nil {
 		return err
 	}

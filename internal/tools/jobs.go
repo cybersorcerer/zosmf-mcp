@@ -83,7 +83,7 @@ func (t *listJobsTool) Execute(ctx context.Context, arguments json.RawMessage) (
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	jobs, err := client.ListJobs(zosmf.ListJobsParams{
+	jobs, err := client.ListJobs(ctx, zosmf.ListJobsParams{
 		Owner:    args.Owner,
 		Prefix:   args.Prefix,
 		JobID:    args.JobID,
@@ -148,7 +148,7 @@ func (t *getJobTool) Execute(ctx context.Context, arguments json.RawMessage) (mc
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	job, err := client.GetJob(args.JobName, args.JobID)
+	job, err := client.GetJob(ctx, args.JobName, args.JobID)
 	if err != nil {
 		return mcp.ErrorResult("failed to get job: " + err.Error()), nil
 	}
@@ -195,7 +195,7 @@ func (t *getJobOutputTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	files, err := client.GetJobFiles(args.JobName, args.JobID)
+	files, err := client.GetJobFiles(ctx, args.JobName, args.JobID)
 	if err != nil {
 		return mcp.ErrorResult("failed to get job files: " + err.Error()), nil
 	}
@@ -303,7 +303,7 @@ func (t *getSpoolContentTool) Execute(ctx context.Context, arguments json.RawMes
 		return mcp.ErrorResult("invalid record_range: use 'SSS-EEE' or 'SSS,NNN' with non-negative integers"), nil
 	}
 	if !opts.IsZero() {
-		res, err := client.GetJobFileContentEx(args.JobName, args.JobID, fileID, opts)
+		res, err := client.GetJobFileContentEx(ctx, args.JobName, args.JobID, fileID, opts)
 		if err != nil {
 			return mcp.ErrorResult("failed to get spool content: " + err.Error()), nil
 		}
@@ -323,7 +323,7 @@ func (t *getSpoolContentTool) Execute(ctx context.Context, arguments json.RawMes
 		return mcp.TextResult(res.Content), nil
 	}
 
-	content, err := client.GetJobFileContent(args.JobName, args.JobID, fileID)
+	content, err := client.GetJobFileContent(ctx, args.JobName, args.JobID, fileID)
 	if err != nil {
 		return mcp.ErrorResult("failed to get spool content: " + err.Error()), nil
 	}
@@ -377,7 +377,7 @@ func (t *getAllSpoolsTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	files, err := client.GetJobFiles(args.JobName, args.JobID)
+	files, err := client.GetJobFiles(ctx, args.JobName, args.JobID)
 	if err != nil {
 		return mcp.ErrorResult("failed to get job files: " + err.Error()), nil
 	}
@@ -400,7 +400,7 @@ func (t *getAllSpoolsTool) Execute(ctx context.Context, arguments json.RawMessag
 			continue
 		}
 
-		content, err := client.GetJobFileContent(args.JobName, args.JobID, f.ID)
+		content, err := client.GetJobFileContent(ctx, args.JobName, args.JobID, f.ID)
 		if err != nil {
 			contents = append(contents, mcp.TextContent(
 				fmt.Sprintf("--- %s ---\n(error: %s)\n\n", desc, err.Error())))
@@ -487,9 +487,9 @@ func (t *submitJobTool) Execute(ctx context.Context, arguments json.RawMessage) 
 
 	var job *zosmf.Job
 	if args.JCL != "" {
-		job, err = client.SubmitJobJCL(args.JCL)
+		job, err = client.SubmitJobJCL(ctx, args.JCL)
 	} else {
-		job, err = client.SubmitJobDataset(args.Dataset)
+		job, err = client.SubmitJobDataset(ctx, args.Dataset)
 	}
 	if err != nil {
 		return mcp.ErrorResult("failed to submit job: " + err.Error()), nil
@@ -539,7 +539,7 @@ func (t *cancelJobTool) Execute(ctx context.Context, arguments json.RawMessage) 
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.CancelJob(args.JobName, args.JobID); err != nil {
+	if err := client.CancelJob(ctx, args.JobName, args.JobID); err != nil {
 		return mcp.ErrorResult("failed to cancel job: " + err.Error()), nil
 	}
 
@@ -585,7 +585,7 @@ func (t *purgeJobTool) Execute(ctx context.Context, arguments json.RawMessage) (
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.PurgeJob(args.JobName, args.JobID); err != nil {
+	if err := client.PurgeJob(ctx, args.JobName, args.JobID); err != nil {
 		return mcp.ErrorResult("failed to purge job: " + err.Error()), nil
 	}
 
@@ -631,7 +631,7 @@ func (t *holdJobTool) Execute(ctx context.Context, arguments json.RawMessage) (m
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.HoldJob(args.JobName, args.JobID); err != nil {
+	if err := client.HoldJob(ctx, args.JobName, args.JobID); err != nil {
 		return mcp.ErrorResult("failed to hold job: " + err.Error()), nil
 	}
 
@@ -677,7 +677,7 @@ func (t *releaseJobTool) Execute(ctx context.Context, arguments json.RawMessage)
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.ReleaseJob(args.JobName, args.JobID); err != nil {
+	if err := client.ReleaseJob(ctx, args.JobName, args.JobID); err != nil {
 		return mcp.ErrorResult("failed to release job: " + err.Error()), nil
 	}
 

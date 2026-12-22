@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -95,7 +96,7 @@ func TestRunTSOCommandWithAccountUsesTheConfiguredAddressSpace(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	out, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT#", Proc: "MYPROC", Charset: "1140", Codepage: "500"})
+	out, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT#", Proc: "MYPROC", Charset: "1140", Codepage: "500"})
 	if err != nil {
 		t.Fatalf("RunTSOCommand: %v", err)
 	}
@@ -123,7 +124,7 @@ func TestRunTSOCommandWithAccountFillsTheDefaults(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	if _, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT1"}); err != nil {
+	if _, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT1"}); err != nil {
 		t.Fatalf("RunTSOCommand: %v", err)
 	}
 	for key, want := range map[string]string{"proc": "IZUFPROC", "chset": "697", "cpage": "1047"} {
@@ -145,7 +146,7 @@ func TestRunTSOCommandReportsAnInvalidLogonProcedure(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	_, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT1", Proc: "NOSUCHPR"})
+	_, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT1", Proc: "NOSUCHPR"})
 	if err == nil || !strings.Contains(err.Error(), "IKJ56482I") {
 		t.Fatalf("err = %v, want the IKJ56482I message", err)
 	}
@@ -164,7 +165,7 @@ func TestRunTSOCommandReportsAZosmfErrorOnStart(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	_, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT1"})
+	_, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT1"})
 	if err == nil || !strings.Contains(err.Error(), "IZUG1126E") {
 		t.Fatalf("err = %v, want the z/OSMF message", err)
 	}
@@ -178,7 +179,7 @@ func TestRunTSOCommandStopsTheAddressSpaceWhenSendingFails(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	if _, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT1"}); err == nil {
+	if _, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT1"}); err == nil {
 		t.Fatal("expected an error from the failed send")
 	}
 	if !f.deleted {
@@ -193,7 +194,7 @@ func TestRunTSOCommandGivesUpWhenNoPromptComes(t *testing.T) {
 	}
 	c := testClient(t, f.handler(t))
 
-	_, err := c.RunTSOCommand("TIME", TSOAddressSpace{Account: "ACCT1"})
+	_, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{Account: "ACCT1"})
 	if err == nil || !strings.Contains(err.Error(), "no TSO prompt") {
 		t.Fatalf("err = %v, want a timeout naming the missing prompt", err)
 	}
@@ -215,7 +216,7 @@ func TestRunTSOCommandWithoutAccountUsesTheSingleRequestService(t *testing.T) {
 		_, _ = io.WriteString(w, `{"cmdResponse":[{"message":"IKJ56650I TIME-10:15:02 AM"},{"message":"READY"}]}`)
 	})
 
-	out, err := c.RunTSOCommand("TIME", TSOAddressSpace{})
+	out, err := c.RunTSOCommand(context.Background(), "TIME", TSOAddressSpace{})
 	if err != nil {
 		t.Fatalf("RunTSOCommand: %v", err)
 	}

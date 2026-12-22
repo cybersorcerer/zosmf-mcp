@@ -68,7 +68,7 @@ func (t *issueCommandTool) Execute(ctx context.Context, arguments json.RawMessag
 	}
 
 	// Use "defcn" as default console name (z/OSMF default)
-	resp, err := client.IssueCommand("defcn", args.Command, args.Target)
+	resp, err := client.IssueCommand(ctx, "defcn", args.Command, args.Target)
 	if err != nil {
 		return mcp.ErrorResult(fmt.Sprintf("command failed: %v", err)), nil
 	}
@@ -169,7 +169,7 @@ func (t *getHardcopyLogTool) Execute(ctx context.Context, arguments json.RawMess
 		}
 	}
 
-	resp, err := client.GetHardcopyLog(args.Source, args.Ago, since, args.TimeRange, args.Direction, args.SysName)
+	resp, err := client.GetHardcopyLog(ctx, args.Source, args.Ago, since, args.TimeRange, args.Direction, args.SysName)
 	if err != nil {
 		return mcp.ErrorResult(fmt.Sprintf("failed to get hardcopy log: %v", err)), nil
 	}

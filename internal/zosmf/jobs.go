@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -64,7 +65,7 @@ type ListJobsParams struct {
 }
 
 // ListJobs retrieves a list of jobs matching the given criteria.
-func (c *Client) ListJobs(params ListJobsParams) ([]Job, error) {
+func (c *Client) ListJobs(ctx context.Context, params ListJobsParams) ([]Job, error) {
 	query := url.Values{}
 	if params.Owner != "" {
 		query.Set("owner", params.Owner)
@@ -90,7 +91,7 @@ func (c *Client) ListJobs(params ListJobsParams) ([]Job, error) {
 		path += "?" + query.Encode()
 	}
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -104,11 +105,11 @@ func (c *Client) ListJobs(params ListJobsParams) ([]Job, error) {
 }
 
 // GetJob retrieves details for a specific job, including exec-data and step-data.
-func (c *Client) GetJob(jobName, jobID string) (*Job, error) {
+func (c *Client) GetJob(ctx context.Context, jobName, jobID string) (*Job, error) {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s?exec-data=Y&step-data=Y",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +123,11 @@ func (c *Client) GetJob(jobName, jobID string) (*Job, error) {
 }
 
 // GetJobFiles retrieves the spool files for a job.
-func (c *Client) GetJobFiles(jobName, jobID string) ([]JobFile, error) {
+func (c *Client) GetJobFiles(ctx context.Context, jobName, jobID string) ([]JobFile, error) {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s/files",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -140,11 +141,11 @@ func (c *Client) GetJobFiles(jobName, jobID string) ([]JobFile, error) {
 }
 
 // GetJobFileContent retrieves the content of a specific spool file.
-func (c *Client) GetJobFileContent(jobName, jobID string, fileID int) (string, error) {
+func (c *Client) GetJobFileContent(ctx context.Context, jobName, jobID string, fileID int) (string, error) {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s/files/%d/records",
 		url.PathEscape(jobName), url.PathEscape(jobID), fileID)
 
-	body, err := c.Get(path)
+	body, err := c.Get(ctx, path)
 	if err != nil {
 		return "", err
 	}
@@ -189,7 +190,7 @@ func (o SpoolReadOptions) IsZero() bool {
 
 // GetJobFileContentEx reads a spool file with optional server-side search
 // and record range.
-func (c *Client) GetJobFileContentEx(jobName, jobID string, fileID int, opts SpoolReadOptions) (*SpoolReadResult, error) {
+func (c *Client) GetJobFileContentEx(ctx context.Context, jobName, jobID string, fileID int, opts SpoolReadOptions) (*SpoolReadResult, error) {
 	if opts.Search != "" && opts.Research != "" {
 		return nil, fmt.Errorf("search and research cannot be combined")
 	}
@@ -214,7 +215,7 @@ func (c *Client) GetJobFileContentEx(jobName, jobID string, fileID int, opts Spo
 		path += "?" + q.Encode()
 	}
 
-	req, err := http.NewRequest(http.MethodGet, c.baseURL+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -249,11 +250,11 @@ func (c *Client) GetJobFileContentEx(jobName, jobID string, fileID int, opts Spo
 }
 
 // SubmitJobJCL submits a job from inline JCL.
-func (c *Client) SubmitJobJCL(jcl string) (*Job, error) {
+func (c *Client) SubmitJobJCL(ctx context.Context, jcl string) (*Job, error) {
 	path := "/zosmf/restjobs/jobs"
 	reqURL := c.baseURL + path
 
-	req, err := http.NewRequest(http.MethodPut, reqURL, strings.NewReader(jcl))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, reqURL, strings.NewReader(jcl))
 	if err != nil {
 		return nil, err
 	}
@@ -284,12 +285,12 @@ func (c *Client) SubmitJobJCL(jcl string) (*Job, error) {
 }
 
 // SubmitJobDataset submits a job from a dataset.
-func (c *Client) SubmitJobDataset(dataset string) (*Job, error) {
+func (c *Client) SubmitJobDataset(ctx context.Context, dataset string) (*Job, error) {
 	reqBody := map[string]string{
 		"file": fmt.Sprintf("//'%s'", dataset),
 	}
 
-	body, err := c.Put("/zosmf/restjobs/jobs", reqBody)
+	body, err := c.Put(ctx, "/zosmf/restjobs/jobs", reqBody)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +304,7 @@ func (c *Client) SubmitJobDataset(dataset string) (*Job, error) {
 }
 
 // CancelJob cancels a running job.
-func (c *Client) CancelJob(jobName, jobID string) error {
+func (c *Client) CancelJob(ctx context.Context, jobName, jobID string) error {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
@@ -312,21 +313,21 @@ func (c *Client) CancelJob(jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(path, reqBody)
+	_, err := c.Put(ctx, path, reqBody)
 	return err
 }
 
 // PurgeJob purges (deletes) a job's output.
-func (c *Client) PurgeJob(jobName, jobID string) error {
+func (c *Client) PurgeJob(ctx context.Context, jobName, jobID string) error {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
-	_, err := c.Delete(path)
+	_, err := c.Delete(ctx, path)
 	return err
 }
 
 // HoldJob places a job on hold.
-func (c *Client) HoldJob(jobName, jobID string) error {
+func (c *Client) HoldJob(ctx context.Context, jobName, jobID string) error {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
@@ -335,12 +336,12 @@ func (c *Client) HoldJob(jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(path, reqBody)
+	_, err := c.Put(ctx, path, reqBody)
 	return err
 }
 
 // ReleaseJob releases a held job.
-func (c *Client) ReleaseJob(jobName, jobID string) error {
+func (c *Client) ReleaseJob(ctx context.Context, jobName, jobID string) error {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
@@ -349,6 +350,6 @@ func (c *Client) ReleaseJob(jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(path, reqBody)
+	_, err := c.Put(ctx, path, reqBody)
 	return err
 }

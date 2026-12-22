@@ -32,7 +32,7 @@ func (h *jobSpoolHandler) Matches(uri string) bool {
 	return err == nil && ref.Kind == KindSpool
 }
 
-func (h *jobSpoolHandler) Read(_ context.Context, uri string) (mcp.ResourceContents, error) {
+func (h *jobSpoolHandler) Read(ctx context.Context, uri string) (mcp.ResourceContents, error) {
 	ref, err := ParseURI(uri)
 	if err != nil {
 		return mcp.ResourceContents{}, err
@@ -43,7 +43,7 @@ func (h *jobSpoolHandler) Read(_ context.Context, uri string) (mcp.ResourceConte
 		return mcp.ResourceContents{}, err
 	}
 
-	body, err := client.GetJobFileContent(ref.JobName, ref.JobID, ref.FileID)
+	body, err := client.GetJobFileContent(ctx, ref.JobName, ref.JobID, ref.FileID)
 	if err != nil {
 		subject := fmt.Sprintf("spool file %d of job %s/%s", ref.FileID, ref.JobName, ref.JobID)
 		return mcp.ResourceContents{}, describeZOSMFError(err, subject)

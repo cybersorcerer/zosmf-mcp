@@ -107,8 +107,8 @@ func TestZOAUExecQuotesCommandAndArgs(t *testing.T) {
 		`{"ssh_system":"MAINT","command":"/u/user/my script.sh","args":["one two","it's"]}`)
 
 	got := remoteCommand(t, argsFile)
-	want := `'/u/user/my script.sh' 'one two' 'it'\''s'`
-	if got != want {
+	want := `; '/u/user/my script.sh' 'one two' 'it'\''s'`
+	if !strings.HasSuffix(got, want) {
 		t.Errorf("remote command = %q, want %q", got, want)
 	}
 }

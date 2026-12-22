@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -34,7 +35,7 @@ type CreateZFSRequest struct {
 }
 
 // ListFilesystems lists all mounted filesystems, optionally filtered by name or path.
-func (c *Client) ListFilesystems(fsname, path string) ([]Filesystem, error) {
+func (c *Client) ListFilesystems(ctx context.Context, fsname, path string) ([]Filesystem, error) {
 	query := url.Values{}
 	if fsname != "" {
 		query.Set("fsname", fsname)
@@ -48,7 +49,7 @@ func (c *Client) ListFilesystems(fsname, path string) ([]Filesystem, error) {
 		apiPath += "?" + query.Encode()
 	}
 
-	body, err := c.Get(apiPath)
+	body, err := c.Get(ctx, apiPath)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +65,7 @@ func (c *Client) ListFilesystems(fsname, path string) ([]Filesystem, error) {
 }
 
 // MountFilesystem mounts a filesystem at the given mount point.
-func (c *Client) MountFilesystem(fsname, mountPoint, fsType, mode string) error {
+func (c *Client) MountFilesystem(ctx context.Context, fsname, mountPoint, fsType, mode string) error {
 	path := fmt.Sprintf("/zosmf/restfiles/mfs/%s", url.PathEscape(fsname))
 
 	reqBody := map[string]string{
@@ -74,34 +75,34 @@ func (c *Client) MountFilesystem(fsname, mountPoint, fsType, mode string) error 
 		"mode":        mode,
 	}
 
-	_, err := c.Put(path, reqBody)
+	_, err := c.Put(ctx, path, reqBody)
 	return err
 }
 
 // UnmountFilesystem unmounts a filesystem.
-func (c *Client) UnmountFilesystem(fsname string) error {
+func (c *Client) UnmountFilesystem(ctx context.Context, fsname string) error {
 	path := fmt.Sprintf("/zosmf/restfiles/mfs/%s", url.PathEscape(fsname))
 
 	reqBody := map[string]string{
 		"action": "unmount",
 	}
 
-	_, err := c.Put(path, reqBody)
+	_, err := c.Put(ctx, path, reqBody)
 	return err
 }
 
 // CreateZFS creates a new zFS filesystem.
-func (c *Client) CreateZFS(zfsname string, req CreateZFSRequest) error {
+func (c *Client) CreateZFS(ctx context.Context, zfsname string, req CreateZFSRequest) error {
 	path := fmt.Sprintf("/zosmf/restfiles/mfs/zfs/%s", url.PathEscape(zfsname))
 
-	_, err := c.Post(path, req)
+	_, err := c.Post(ctx, path, req)
 	return err
 }
 
 // DeleteZFS deletes a zFS filesystem.
-func (c *Client) DeleteZFS(zfsname string) error {
+func (c *Client) DeleteZFS(ctx context.Context, zfsname string) error {
 	path := fmt.Sprintf("/zosmf/restfiles/mfs/zfs/%s", url.PathEscape(zfsname))
 
-	_, err := c.Delete(path)
+	_, err := c.Delete(ctx, path)
 	return err
 }

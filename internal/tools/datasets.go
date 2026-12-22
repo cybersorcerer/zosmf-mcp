@@ -67,7 +67,7 @@ func (t *listDatasetsTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	datasets, moreRows, err := client.ListDatasets(args.DSLevel, args.VolSer, args.Start)
+	datasets, moreRows, err := client.ListDatasets(ctx, args.DSLevel, args.VolSer, args.Start)
 	if err != nil {
 		return mcp.ErrorResult("failed to list datasets: " + err.Error()), nil
 	}
@@ -129,7 +129,7 @@ func (t *listMembersTool) Execute(ctx context.Context, arguments json.RawMessage
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	members, moreRows, err := client.ListMembers(args.Dataset)
+	members, moreRows, err := client.ListMembers(ctx, args.Dataset)
 	if err != nil {
 		return mcp.ErrorResult("failed to list members: " + err.Error()), nil
 	}
@@ -218,7 +218,7 @@ func (t *readDatasetTool) Execute(ctx context.Context, arguments json.RawMessage
 		if args.Insensitive != nil {
 			insensitive = *args.Insensitive
 		}
-		res, err := client.ReadDatasetEx(args.Dataset, args.Encoding, args.Search, insensitive, args.MaxReturnSize)
+		res, err := client.ReadDatasetEx(ctx, args.Dataset, args.Encoding, args.Search, insensitive, args.MaxReturnSize)
 		if err != nil {
 			return mcp.ErrorResult("failed to search dataset: " + err.Error()), nil
 		}
@@ -226,7 +226,7 @@ func (t *readDatasetTool) Execute(ctx context.Context, arguments json.RawMessage
 		return mcp.TextResult(string(data)), nil
 	}
 
-	content, err := client.ReadDataset(args.Dataset, args.Encoding)
+	content, err := client.ReadDataset(ctx, args.Dataset, args.Encoding)
 	if err != nil {
 		return mcp.ErrorResult("failed to read dataset: " + err.Error()), nil
 	}
@@ -308,7 +308,7 @@ func (t *writeDatasetTool) Execute(ctx context.Context, arguments json.RawMessag
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.WriteDataset(args.Dataset, args.Content, args.SessionRef, args.Encoding, args.ReleaseEnq); err != nil {
+	if err := client.WriteDataset(ctx, args.Dataset, args.Content, args.SessionRef, args.Encoding, args.ReleaseEnq); err != nil {
 		return mcp.ErrorResult("failed to write dataset: " + err.Error()), nil
 	}
 
@@ -404,7 +404,7 @@ func (t *createDatasetTool) Execute(ctx context.Context, arguments json.RawMessa
 		DSNType:   args.DSNType,
 	}
 
-	if err := client.CreateDataset(args.Dataset, req); err != nil {
+	if err := client.CreateDataset(ctx, args.Dataset, req); err != nil {
 		return mcp.ErrorResult("failed to create dataset: " + err.Error()), nil
 	}
 
@@ -453,7 +453,7 @@ func (t *deleteDatasetTool) Execute(ctx context.Context, arguments json.RawMessa
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.DeleteDataset(args.Dataset); err != nil {
+	if err := client.DeleteDataset(ctx, args.Dataset); err != nil {
 		return mcp.ErrorResult("failed to delete dataset: " + err.Error()), nil
 	}
 
@@ -517,7 +517,7 @@ func (t *acquireDatasetEnqTool) Execute(ctx context.Context, arguments json.RawM
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	content, sessionRef, err := client.AcquireDatasetEnq(args.Dataset, args.EnqType, args.Encoding)
+	content, sessionRef, err := client.AcquireDatasetEnq(ctx, args.Dataset, args.EnqType, args.Encoding)
 	if err != nil {
 		return mcp.ErrorResult(err.Error()), nil
 	}
@@ -570,7 +570,7 @@ func (t *releaseDatasetEnqTool) Execute(ctx context.Context, arguments json.RawM
 		return mcp.ErrorResult(err.Error()), nil
 	}
 
-	if err := client.ReleaseDatasetEnq(args.Dataset, args.SessionRef); err != nil {
+	if err := client.ReleaseDatasetEnq(ctx, args.Dataset, args.SessionRef); err != nil {
 		// Non-fatal: log but don't error — ENQ will time out on z/OS
 		w, _ := json.Marshal(map[string]string{"warning": "release ENQ failed (non-fatal): " + err.Error()})
 		return mcp.TextResult(string(w)), nil

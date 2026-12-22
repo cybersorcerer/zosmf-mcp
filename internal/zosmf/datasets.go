@@ -1,6 +1,7 @@
 package zosmf
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -44,7 +45,7 @@ type DatasetMember struct {
 
 // ListDatasets lists datasets matching a given level pattern (e.g. "SYS1.PARM*").
 // volser and start are optional; pass empty strings to omit them.
-func (c *Client) ListDatasets(dslevel, volser, start string) (datasets []Dataset, moreRows bool, err error) {
+func (c *Client) ListDatasets(ctx context.Context, dslevel, volser, start string) (datasets []Dataset, moreRows bool, err error) {
 	q := url.Values{}
 	q.Set("dslevel", dslevel)
 	if volser != "" {
@@ -54,7 +55,7 @@ func (c *Client) ListDatasets(dslevel, volser, start string) (datasets []Dataset
 		q.Set("start", start)
 	}
 	reqURL := c.baseURL + "/zosmf/restfiles/ds?" + q.Encode()
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -86,9 +87,9 @@ func (c *Client) ListDatasets(dslevel, volser, start string) (datasets []Dataset
 }
 
 // ListMembers lists members of a PDS/PDSE dataset.
-func (c *Client) ListMembers(dataset string) (members []DatasetMember, moreRows bool, err error) {
+func (c *Client) ListMembers(ctx context.Context, dataset string) (members []DatasetMember, moreRows bool, err error) {
 	reqURL := c.baseURL + fmt.Sprintf("/zosmf/restfiles/ds/%s/member", url.PathEscape(dataset))
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -132,8 +133,8 @@ type ReadDatasetResult struct {
 // ReadDataset reads the content of a sequential dataset or PDS member.
 // For a PDS member, use "DATASET.NAME(MEMBER)" format.
 // Kept for callers that don't need search support.
-func (c *Client) ReadDataset(dsname, encoding string) (string, error) {
-	res, err := c.ReadDatasetEx(dsname, encoding, "", true, 0)
+func (c *Client) ReadDataset(ctx context.Context, dsname, encoding string) (string, error) {
+	res, err := c.ReadDatasetEx(ctx, dsname, encoding, "", true, 0)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +155,7 @@ func (c *Client) ReadDataset(dsname, encoding string) (string, error) {
 // When search is set, the response also exposes the X-IBM-Record-Range
 // header parsed into FirstMatch (1-based start) and NumRecords. Found is
 // true iff NumRecords > 0.
-func (c *Client) ReadDatasetEx(dsname, encoding, search string, insensitive bool, maxReturnSize int) (*ReadDatasetResult, error) {
+func (c *Client) ReadDatasetEx(ctx context.Context, dsname, encoding, search string, insensitive bool, maxReturnSize int) (*ReadDatasetResult, error) {
 	path := fmt.Sprintf("/zosmf/restfiles/ds/%s", encodeDatasetPath(dsname))
 
 	if search != "" {
@@ -170,7 +171,7 @@ func (c *Client) ReadDatasetEx(dsname, encoding, search string, insensitive bool
 	}
 
 	reqURL := c.baseURL + path
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +215,11 @@ func (c *Client) ReadDatasetEx(dsname, encoding, search string, insensitive bool
 // For a PDS member, use "DATASET.NAME(MEMBER)" format.
 // releaseEnq controls whether X-IBM-Release-ENQ: true is sent — set to false
 // when the editor tab remains open and the ENQ should be kept for subsequent saves.
-func (c *Client) WriteDataset(dsname, content, sessionRef, encoding string, releaseEnq bool) error {
+func (c *Client) WriteDataset(ctx context.Context, dsname, content, sessionRef, encoding string, releaseEnq bool) error {
 	path := fmt.Sprintf("/zosmf/restfiles/ds/%s", encodeDatasetPath(dsname))
 
 	reqURL := c.baseURL + path
-	req, err := http.NewRequest(http.MethodPut, reqURL, strings.NewReader(content))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, reqURL, strings.NewReader(content))
 	if err != nil {
 		return err
 	}
@@ -272,10 +273,10 @@ type CreateDatasetRequest struct {
 }
 
 // CreateDataset allocates a new z/OS dataset.
-func (c *Client) CreateDataset(dsname string, req CreateDatasetRequest) error {
+func (c *Client) CreateDataset(ctx context.Context, dsname string, req CreateDatasetRequest) error {
 	path := fmt.Sprintf("/zosmf/restfiles/ds/%s", url.PathEscape(dsname))
 
-	body, err := c.Post(path, req)
+	body, err := c.Post(ctx, path, req)
 	if err != nil {
 		return fmt.Errorf("create dataset failed: %w", err)
 	}
@@ -285,9 +286,9 @@ func (c *Client) CreateDataset(dsname string, req CreateDatasetRequest) error {
 
 // DeleteDataset deletes a sequential dataset, PDS, or a PDS member.
 // For a member, use "DATASET.NAME(MEMBER)" format.
-func (c *Client) DeleteDataset(dsname string) error {
+func (c *Client) DeleteDataset(ctx context.Context, dsname string) error {
 	path := fmt.Sprintf("/zosmf/restfiles/ds/%s", encodeDatasetPath(dsname))
-	_, err := c.Delete(path)
+	_, err := c.Delete(ctx, path)
 	if err != nil {
 		return fmt.Errorf("delete dataset failed: %w", err)
 	}
@@ -310,7 +311,7 @@ func encodeDatasetPath(dsname string) string {
 // AcquireDatasetEnq acquires an ENQ lock on a dataset or PDS member and returns
 // the content along with the session reference. enqType must be "exclusive" (SHRW)
 // or "shared" (SHRE).
-func (c *Client) AcquireDatasetEnq(dsname, enqType, encoding string) (content, sessionRef string, err error) {
+func (c *Client) AcquireDatasetEnq(ctx context.Context, dsname, enqType, encoding string) (content, sessionRef string, err error) {
 	var enqHeader string
 	switch enqType {
 	case "exclusive":
@@ -323,7 +324,7 @@ func (c *Client) AcquireDatasetEnq(dsname, enqType, encoding string) (content, s
 
 	path := fmt.Sprintf("/zosmf/restfiles/ds/%s", encodeDatasetPath(dsname))
 	reqURL := c.baseURL + path
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -362,9 +363,9 @@ func (c *Client) AcquireDatasetEnq(dsname, enqType, encoding string) (content, s
 // ReleaseDatasetEnq releases a previously acquired ENQ lock identified by sessionRef.
 // Per z/OSMF documentation: send GET /zosmf/restfiles/ping with X-IBM-Session-Ref
 // and X-IBM-Release-ENQ: true to release the ENQ held by the TSO address space.
-func (c *Client) ReleaseDatasetEnq(dsname, sessionRef string) error {
+func (c *Client) ReleaseDatasetEnq(ctx context.Context, dsname, sessionRef string) error {
 	reqURL := c.baseURL + "/zosmf/restfiles/ping"
-	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return err
 	}

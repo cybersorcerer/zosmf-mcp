@@ -24,12 +24,12 @@ type zoauPatternArgs struct {
 	Pattern   string `json:"pattern"`
 }
 
-func runZOAU(sshReg *zosmf.SSHClientRegistry, system, command string) (mcp.ToolCallResult, error) {
+func runZOAU(ctx context.Context, sshReg *zosmf.SSHClientRegistry, system, command string) (mcp.ToolCallResult, error) {
 	cfg, err := sshReg.Get(system)
 	if err != nil {
 		return mcp.ErrorResult(err.Error()), nil
 	}
-	out, err := zosmf.RunSSH(cfg, command)
+	out, err := zosmf.RunSSH(ctx, cfg, command)
 	if err != nil {
 		return mcp.ErrorResult(err.Error()), nil
 	}
@@ -64,7 +64,7 @@ func (t *zoauPllTool) Execute(ctx context.Context, arguments json.RawMessage) (m
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, "pll -v")
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, "pll -v")
 }
 
 // --- zoau_zinfo ---
@@ -95,7 +95,7 @@ func (t *zoauZinfoTool) Execute(ctx context.Context, arguments json.RawMessage) 
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, "zinfo -a")
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, "zinfo -a")
 }
 
 // --- zoau_llwhence ---
@@ -127,7 +127,7 @@ func (t *zoauLlwhenceTool) Execute(ctx context.Context, arguments json.RawMessag
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, fmt.Sprintf("llwhence -v %s", zosmf.ShellQuote(args.Member)))
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, fmt.Sprintf("llwhence -v %s", zosmf.ShellQuote(args.Member)))
 }
 
 // --- zoau_parmgrep ---
@@ -159,7 +159,7 @@ func (t *zoauParmgrepTool) Execute(ctx context.Context, arguments json.RawMessag
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, fmt.Sprintf("parmgrep -n -v %s", zosmf.ShellQuote(args.Pattern)))
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, fmt.Sprintf("parmgrep -n -v %s", zosmf.ShellQuote(args.Pattern)))
 }
 
 // --- zoau_parmwhence ---
@@ -191,7 +191,7 @@ func (t *zoauParmwhenceTool) Execute(ctx context.Context, arguments json.RawMess
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, fmt.Sprintf("parmwhence -v %s", zosmf.ShellQuote(args.Member)))
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, fmt.Sprintf("parmwhence -v %s", zosmf.ShellQuote(args.Member)))
 }
 
 // --- zoau_pproc ---
@@ -222,7 +222,7 @@ func (t *zoauPprocTool) Execute(ctx context.Context, arguments json.RawMessage) 
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, "pproc -v")
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, "pproc -v")
 }
 
 // --- zoau_procgrep ---
@@ -254,7 +254,7 @@ func (t *zoauProcgrepTool) Execute(ctx context.Context, arguments json.RawMessag
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, fmt.Sprintf("procgrep -n -v %s", zosmf.ShellQuote(args.Pattern)))
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, fmt.Sprintf("procgrep -n -v %s", zosmf.ShellQuote(args.Pattern)))
 }
 
 // --- zoau_procwhence ---
@@ -286,7 +286,7 @@ func (t *zoauProcwhenceTool) Execute(ctx context.Context, arguments json.RawMess
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, fmt.Sprintf("procwhence -v %s", zosmf.ShellQuote(args.Member)))
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, fmt.Sprintf("procwhence -v %s", zosmf.ShellQuote(args.Member)))
 }
 
 // --- zoau_vtocls ---
@@ -335,7 +335,7 @@ func (t *zoauVtoclsTool) Execute(ctx context.Context, arguments json.RawMessage)
 	for _, ds := range args.Datasets {
 		cmd += " " + zosmf.ShellQuote(ds)
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, cmd)
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, cmd)
 }
 
 // --- zoau_exec ---
@@ -394,7 +394,7 @@ func (t *zoauExecTool) Execute(ctx context.Context, arguments json.RawMessage) (
 		cmd += " " + zosmf.ShellQuote(a)
 	}
 
-	result, err := zosmf.RunSSHDetailed(cfg, cmd, args.Timeout)
+	result, err := zosmf.RunSSHDetailed(ctx, cfg, cmd, args.Timeout)
 	timedOut := errors.Is(err, zosmf.ErrSSHTimeout)
 	if err != nil && !timedOut {
 		return mcp.ErrorResult(err.Error()), nil
@@ -445,5 +445,5 @@ func (t *zoauVersionTool) Execute(ctx context.Context, arguments json.RawMessage
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return mcp.ErrorResult("invalid arguments: " + err.Error()), nil
 	}
-	return runZOAU(t.sshReg, args.SSHSystem, "zoaversion -v")
+	return runZOAU(ctx, t.sshReg, args.SSHSystem, "zoaversion -v")
 }

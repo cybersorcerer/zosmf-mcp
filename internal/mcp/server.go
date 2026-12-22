@@ -229,7 +229,10 @@ func (s *Server) handleInitialize(msg *JSONRPCMessage) *JSONRPCMessage {
 			Version: ServerVersion,
 		},
 		Instructions: "z/OSMF MCP Server — provides access to z/OS systems via z/OSMF REST API. " +
-			"Available tools allow you to manage jobs and query SMP/E CSI data.",
+			"Tools cover jobs and spool output, datasets, USS files, mounted filesystems, console commands and " +
+			"the hardcopy log, TSO commands, parmlib checks and SMP/E CSI queries, plus ZOAU and USS commands when " +
+			"SSH is configured. They act on a live system with the configured user's authority: prefer read-only " +
+			"tools, and use a specific filter, because large results are cut.",
 	}
 
 	resp, err := NewResponse(msg.ID, result)

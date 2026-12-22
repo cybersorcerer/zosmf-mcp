@@ -8,6 +8,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-22
+
 ### Added
 
 - **`zosmf_wait_for_job`** waits until a job has ended, so a client no longer
@@ -18,7 +20,6 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   submission. It also covers the SSH system of the same name.
 - **`make build-all` builds `linux-arm64`**, so the release carries a binary
   for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
-
 - **Clients can cancel a request** with `notifications/cancelled`, over stdio
   and HTTP. Reads, TSO commands and SMP/E queries stop waiting, a TSO address
   space is removed, and a command started by `zoau_exec` is ended on z/OS

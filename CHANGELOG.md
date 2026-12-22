@@ -20,6 +20,11 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   stdout, stderr and exit code is unchanged; a second content item explains
   what happened, and that a command may still be running after a timeout. A
   command that itself exits with 255 is reported as an error too.
+- **A JSON-RPC batch over HTTP needs a session**, like a single request. It
+  used to be answered without one. A batch that contains `initialize` is
+  exempt.
+- **`make container-up` checks the tunnel** and warns when it has no
+  connection to the jump host after ten seconds. It used to report success.
 
 ### Fixed
 
@@ -28,6 +33,11 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   note as a second content item. The JSON list itself is unchanged.
 - **The `zoau_exec` description showed an example that cannot work**: a
   command and its argument in one string. Arguments belong in `args`.
+- **SIGTERM and SIGINT stop a stdio server** while the client keeps stdin
+  open, or while a tool call is running.
+- **The event stream accepts an `Accept` header that lists several types**
+  instead of answering 406.
+- **The server instructions name all tool areas**, not only jobs and SMP/E.
 
 ## [1.2.0] — 2026-12-02
 

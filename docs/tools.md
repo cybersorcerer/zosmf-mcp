@@ -133,6 +133,9 @@ Are there any open HOLDDATAs of type ERROR on SYSA in the target zone?
 | `zosmf_acquire_dataset_enq`  | Acquire an exclusive or shared ENQ lock on a dataset or member |
 | `zosmf_release_dataset_enq`  | Release a previously acquired ENQ lock                   |
 
+z/OSMF returns at most 1000 datasets or members per request. When there are
+more, the result carries a second text item saying that the list is incomplete.
+
 **Example prompts**
 
 **Search datasets by pattern**
@@ -365,6 +368,11 @@ The ZOAU tools take an `ssh_system` parameter. It names an entry of `ssh_systems
 | `zoau_version`      | Display the installed ZOAU version                   |
 | `zoau_vtocls`       | List the VTOC contents of a z/OS volume              |
 | `zoau_exec`         | Execute a USS command or script via SSH; returns stdout, stderr and exit code as JSON         |
+
+`zoau_exec` runs `command` as one program name; its arguments go into `args`.
+A timeout or a failed SSH login is an error result: the JSON comes first, a
+second text item says what happened. After a timeout the command may still be
+running on z/OS.
 
 **Example prompts**
 

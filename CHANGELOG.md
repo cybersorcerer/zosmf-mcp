@@ -13,6 +13,22 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 - **`make build-all` builds `linux-arm64`**, so the release carries a binary
   for Linux on ARM, e.g. a Raspberry Pi or a Graviton instance.
 
+### Changed
+
+- **`zoau_exec` reports a timeout and a failed SSH login as an error.** Both
+  used to look like a normal result with exit code -1 or 255. The JSON with
+  stdout, stderr and exit code is unchanged; a second content item explains
+  what happened, and that a command may still be running after a timeout. A
+  command that itself exits with 255 is reported as an error too.
+
+### Fixed
+
+- **Incomplete lists say so.** z/OSMF stops at 1000 entries;
+  `zosmf_list_datasets`, `zosmf_list_members` and `zosmf_list_jobs` now add a
+  note as a second content item. The JSON list itself is unchanged.
+- **The `zoau_exec` description showed an example that cannot work**: a
+  command and its argument in one string. Arguments belong in `args`.
+
 ## [1.2.0] — 2026-12-02
 
 ### Added

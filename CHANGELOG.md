@@ -8,6 +8,13 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A call without a required argument is refused** with
+  `missing required argument: <name>`, and nothing is sent to z/OS. Before,
+  `zosmf_write_dataset` called without `content` emptied the dataset and
+  reported success. An empty `content` is still written.
+
 ## [1.3.0] — 2026-12-22
 
 ### Added

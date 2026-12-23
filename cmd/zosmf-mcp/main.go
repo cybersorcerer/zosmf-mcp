@@ -199,8 +199,10 @@ func main() {
 	}
 
 	errCh := make(chan error, 3)
+	started := 0
 
 	if useStdio {
+		started++
 		server := mcp.NewServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
 		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
@@ -216,6 +218,7 @@ func main() {
 	}
 
 	if useHTTP {
+		started++
 		server := mcp.NewHTTPServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
 		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
@@ -241,6 +244,7 @@ func main() {
 	}
 
 	if useStreamableHTTP {
+		started++
 		server := mcp.NewHTTPServer(registry, logger)
 		server.SetResourceProvider(resourceRegistry)
 		server.SetMaxResultBytes(2 * cfg.Resources.InlineMaxBytes)
@@ -265,10 +269,20 @@ func main() {
 		}()
 	}
 
-	// Wait for first fatal error
-	if err := <-errCh; err != nil {
+	if err := waitForTransports(errCh, started); err != nil {
 		logger.Fatalf("transport error: %v", err)
 	}
 
 	logger.Println("server stopped")
+}
+
+// waitForTransports waits until all n transports have ended, or until one of
+// them fails. When a client closes stdin, HTTP keeps serving the others.
+func waitForTransports(errCh <-chan error, n int) error {
+	for range n {
+		if err := <-errCh; err != nil {
+			return err
+		}
+	}
+	return nil
 }

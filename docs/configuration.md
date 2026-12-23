@@ -203,7 +203,7 @@ transport:
 
 | Key | Meaning |
 | --- | --- |
-| `stdio` | Serves one client over stdin and stdout. |
+| `stdio` | Serves one client over stdin and stdout. When that client disconnects, the server exits, unless an HTTP transport is enabled too. |
 | `streamable_http.enabled`, `http.enabled` | Starts that HTTP transport. |
 | `listen` | Address to listen on. Defaults: `:8081` and `:8080` — all interfaces. `127.0.0.1:8081` keeps it on this machine. |
 | `api_key` | The bearer token clients must send. Defaults to `MCP_API_KEY`. |

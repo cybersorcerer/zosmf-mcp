@@ -55,8 +55,10 @@ fmt:
 
 # Pinned to the version the CI lint job uses, and run through `go run` so a
 # local install is not required and cannot drift from CI.
+# With the Go version from go.mod, as in CI: golangci-lint cannot read the
+# export data of a Go release newer than itself.
 lint:
-	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run ./...
+	GOTOOLCHAIN=go$(shell awk '$$1 == "go" {print $$2}' go.mod) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run ./...
 
 check-identifiers:
 	@./scripts/check-identifiers.sh

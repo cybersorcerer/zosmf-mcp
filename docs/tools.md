@@ -271,8 +271,8 @@ Are there any error messages in the SYSLOG on SYSA from the last 10 minutes?
 | Tool                     | Description                              |
 |--------------------------|------------------------------------------|
 | `zosmf_list_uss_files`   | List a USS directory                                                        |
-| `zosmf_read_uss_file`    | Read a USS file; optional `tag` for encoding selection (`t IBM-1047`, `b`) |
-| `zosmf_write_uss_file`   | Write to a USS file; optional `tag` for encoding selection                 |
+| `zosmf_read_uss_file`    | Read a USS file, converted by its tag; `tag` overrides it (`t IBM-1047`, `b`) |
+| `zosmf_write_uss_file`   | Write to a USS file, converted by its tag; `tag` overrides it               |
 | `zosmf_create_uss_file`  | Create a USS file or directory                                              |
 | `zosmf_delete_uss_file`  | Delete a USS file or directory                                              |
 

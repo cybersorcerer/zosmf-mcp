@@ -87,8 +87,8 @@ func NewReadUSSFileTool(clients *zosmf.ClientRegistry, inlineMax int) mcp.ToolHa
 func (t *readUSSFileTool) Definition() mcp.Tool {
 	return mcp.Tool{
 		Name: "zosmf_read_uss_file",
-		Description: "Read the content of a z/OS USS file as text. The file is transferred with " +
-			"EBCDIC-to-ASCII conversion, so this is for text files — binary content will come back corrupted.",
+		Description: "Read the content of a z/OS USS file as text. The content is converted according to the " +
+			"file's tag, so this is for text files — binary content will come back corrupted.",
 		Annotations: readOnlyTool("Read USS File"),
 		InputSchema: mustJSON(map[string]any{
 			"type": "object",
@@ -100,7 +100,7 @@ func (t *readUSSFileTool) Definition() mcp.Tool {
 				},
 				"tag": map[string]any{
 					"type":        "string",
-					"description": "File tag from zosmf_list_uss_files (e.g. 't IBM-1047', 't UTF-8', 'b'). Used to select correct data conversion. Omit to use z/OSMF default (text).",
+					"description": "Overrides the file's own tag for the conversion, e.g. 't IBM-1047', 't UTF-8' or 'b' (binary). Normally omit it: the tag is looked up, and an untagged file counts as EBCDIC (IBM-1047).",
 				},
 			},
 			"required": []string{"system", "path"},
@@ -156,7 +156,7 @@ func (t *writeUSSFileTool) Definition() mcp.Tool {
 		Name: "zosmf_write_uss_file",
 		Description: "Write text content to a z/OS USS file. WARNING: Overwrites the existing content — " +
 			"there is no append mode and no backup. The file is created if it does not exist. " +
-			"Content is converted from ASCII to EBCDIC.",
+			"Content is converted to EBCDIC, unless the file is tagged as ASCII, UTF-8 or binary.",
 		Annotations: writeTool("Write USS File", true, true, false),
 		InputSchema: mustJSON(map[string]any{
 			"type": "object",
@@ -172,7 +172,7 @@ func (t *writeUSSFileTool) Definition() mcp.Tool {
 				},
 				"tag": map[string]any{
 					"type":        "string",
-					"description": "File tag from zosmf_list_uss_files (e.g. 't IBM-1047', 't UTF-8', 'b'). Used to select correct data conversion. Omit to use z/OSMF default (text).",
+					"description": "Overrides the file's own tag for the conversion, e.g. 't IBM-1047', 't UTF-8' or 'b' (binary). Normally omit it: the tag is looked up, and an untagged file counts as EBCDIC (IBM-1047).",
 				},
 			},
 			"required": []string{"system", "path", "content"},

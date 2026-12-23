@@ -20,12 +20,9 @@ type USSFile struct {
 	Group  string `json:"group"`
 	MTime  string `json:"mtime"`
 	Target string `json:"target,omitempty"` // symlink target
-	// Tag is the file tag as returned by z/OSMF with X-IBM-Attributes: get.
-	// Values: "t IBM-1047" (EBCDIC), "t ISO8859-1" / "t UTF-8" (ASCII), "b" (binary), "-" (untagged).
-	Tag string `json:"tag,omitempty"`
 }
 
-// ListUSSFiles lists files in a USS directory, including file tags.
+// ListUSSFiles lists files in a USS directory. z/OSMF does not report file tags here.
 func (c *Client) ListUSSFiles(ctx context.Context, path string) ([]USSFile, error) {
 	apiPath := "/zosmf/restfiles/fs?path=" + url.QueryEscape(path)
 
@@ -92,10 +89,60 @@ func dataTypeForTag(tag string) string {
 	return "text"
 }
 
+// fileTag asks z/OSMF for the tag of a USS file: "t IBM-1047" (EBCDIC),
+// "t ISO8859-1" or "t UTF-8" (ASCII), "b" (binary). It is empty for an untagged
+// file and when z/OSMF cannot tell, e.g. because the file does not exist yet.
+// action is "read" or "write", for the error text.
+func (c *Client) fileTag(ctx context.Context, path, action string) (string, error) {
+	apiPath := ussAPIPath(path)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.baseURL+apiPath,
+		strings.NewReader(`{"request":"chtag","action":"list"}`))
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("%s USS file failed: %w", action, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	bodyBytes, err := readLimited(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("reading response body: %w", err)
+	}
+	// Going on would fail again and count as another wrong password.
+	if resp.StatusCode == http.StatusUnauthorized {
+		return "", c.httpError(apiPath, resp.StatusCode, bodyBytes)
+	}
+
+	// One line of chtag output, e.g. "t UTF-8       T=on  /u/ibmuser/file".
+	var result struct {
+		Stdout []string `json:"stdout"`
+	}
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(bodyBytes, &result) != nil || len(result.Stdout) == 0 {
+		return "", nil
+	}
+	fields := strings.Fields(result.Stdout[0])
+	switch {
+	case len(fields) > 1 && fields[0] == "t":
+		return "t " + fields[1], nil
+	case len(fields) > 0 && fields[0] == "b":
+		return "b", nil
+	}
+	return "", nil
+}
+
 // ReadUSSFile reads the content of a USS file.
-// tag is the file tag from ListUSSFiles (e.g. "t IBM-1047", "t UTF-8", "b", "-").
-// Pass an empty string to use the z/OSMF default (text conversion).
+// tag selects the conversion (e.g. "t IBM-1047", "t UTF-8", "b"). If it is
+// empty, the file's own tag is used.
 func (c *Client) ReadUSSFile(ctx context.Context, path, tag string) (string, error) {
+	if tag == "" {
+		var err error
+		if tag, err = c.fileTag(ctx, path, "read"); err != nil {
+			return "", err
+		}
+	}
 	apiPath := ussAPIPath(path)
 
 	reqURL := c.baseURL + apiPath
@@ -124,8 +171,14 @@ func (c *Client) ReadUSSFile(ctx context.Context, path, tag string) (string, err
 }
 
 // WriteUSSFile writes content to a USS file.
-// tag is the file tag from ListUSSFiles — used to set the correct X-IBM-Data-Type header.
+// tag selects the conversion, as for ReadUSSFile.
 func (c *Client) WriteUSSFile(ctx context.Context, path, content, tag string) error {
+	if tag == "" {
+		var err error
+		if tag, err = c.fileTag(ctx, path, "write"); err != nil {
+			return err
+		}
+	}
 	apiPath := ussAPIPath(path)
 
 	reqURL := c.baseURL + apiPath

@@ -70,15 +70,29 @@ install: build
 	install -d $(HOME)/.local/bin
 	install -m 755 $(BINARY_DIR)/$(BINARY) $(HOME)/.local/bin/$(BINARY)
 
+# The programs on the target machine that are replaced if they exist: the one
+# from make build, from make install and from go install.
+DEPLOY_PROGRAMS := $(REMOTE_REPO)/$(BINARY_DIR)/$(BINARY) ~/.local/bin/$(BINARY) ~/go/bin/$(BINARY)
+DEPLOY_VERSION  := $(BINARY) $(patsubst v%,%,$(VERSION))
+
 deploy:
 	@test -n "$(REMOTE_HOST)" -a -n "$(REMOTE_USER)" -a -n "$(REMOTE_REPO)" || { echo "REMOTE_HOST, REMOTE_USER and REMOTE_REPO must be set — put them in .env or pass them on the command line"; exit 1; }
 	@mkdir -p $(BINARY_DIR)
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(BINARY_DIR)/$(BINARY)-linux-arm64 ./cmd/zosmf-mcp
+	GOOS=darwin GOARCH=arm64 go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(BINARY_DIR)/$(BINARY)-darwin-arm64 ./cmd/zosmf-mcp
 	ssh $(REMOTE) 'mkdir -p $(REMOTE_REPO)/$(BINARY_DIR)'
 	scp $(BINARY_DIR)/$(BINARY)-linux-arm64 $(REMOTE):$(REMOTE_REPO)/$(CONTAINER_BINARY)
+	scp $(BINARY_DIR)/$(BINARY)-darwin-arm64 $(REMOTE):$(REMOTE_REPO)/$(BINARY_DIR)/$(BINARY)-darwin-arm64
+	@ssh $(REMOTE) 'for f in $(DEPLOY_PROGRAMS); do \
+	  [ -f "$$f" ] || continue; \
+	  cp $(REMOTE_REPO)/$(BINARY_DIR)/$(BINARY)-darwin-arm64 "$$f.new" && mv -f "$$f.new" "$$f" || exit 1; \
+	  v=$$("$$f" --version | head -1); echo "$$f: $$v"; \
+	  [ "$$v" = "$(DEPLOY_VERSION)" ] || { echo "expected $(DEPLOY_VERSION)" >&2; exit 1; }; \
+	done'
 	# container is in /usr/local/bin, which a non-interactive SSH session lacks on its PATH
 	ssh $(REMOTE) 'cd $(REMOTE_REPO) && PATH=/usr/local/bin:$$PATH make container-down container-up-direct'
-	ssh $(REMOTE) 'PATH=/usr/local/bin:$$PATH container exec zosmf-mcp /usr/local/bin/zosmf-mcp --version'
+	@ssh $(REMOTE) 'v=$$(/usr/local/bin/container exec zosmf-mcp /usr/local/bin/zosmf-mcp --version | head -1); echo "container: $$v"; \
+	  [ "$$v" = "$(DEPLOY_VERSION)" ] || { echo "expected $(DEPLOY_VERSION)" >&2; exit 1; }'
 
 tidy:
 	go mod tidy
@@ -243,8 +257,8 @@ help:
 	@echo "  check-identifiers - Fail on private IPs, internal hostnames or keys in tracked files"
 	@echo "  run       - Build and run with default config"
 	@echo "  install   - Install binary to ~/.local/bin"
-	@echo "  deploy    - Build a linux/arm64 binary, copy it to REMOTE_REPO on REMOTE_USER@REMOTE_HOST"
-	@echo "              and restart the container there with it (REMOTE_* are read from .env)"
+	@echo "  deploy    - Replace zosmf-mcp on REMOTE_USER@REMOTE_HOST: restart the container in REMOTE_REPO"
+	@echo "              with a new binary and update installed programs (REMOTE_* are read from .env)"
 	@echo "  tidy      - Run go mod tidy"
 	@echo "  apikey    - Generate a bearer token for the HTTP transports"
 	@echo "  install-skill - Install the guided-setup instructions for an agent"

@@ -8,6 +8,13 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+### Changed
+
+- **`make deploy` replaces every zosmf-mcp on the other machine**, not only the
+  one in the container: also `bin/zosmf-mcp` in the checkout and the programs in
+  `~/.local/bin` and `~/go/bin`, where they exist. It fails if one of them does
+  not report the new version afterwards.
+
 ## [1.3.1] — 2026-12-23
 
 ### Fixed

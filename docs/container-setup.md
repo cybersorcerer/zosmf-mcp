@@ -541,9 +541,11 @@ REMOTE_REPO=/Users/youruser/zosmf-mcp    # the repository checkout over there
 ```
 
 `make deploy` then builds a linux/arm64 binary, copies it to
-`bin/zosmf-mcp-container` in that checkout, runs `make container-down
-container-up-direct` there over SSH, and prints the version the container now
-runs.
+`bin/zosmf-mcp-container` in that checkout and runs `make container-down
+container-up-direct` there over SSH. It also replaces the macOS program in
+each of these places where one exists: `bin/zosmf-mcp` in the checkout,
+`~/.local/bin/zosmf-mcp` and `~/go/bin/zosmf-mcp`. Finally it prints the
+version of each one and fails if any of them is not the new version.
 
 While `bin/zosmf-mcp-container` exists, `make container-up` and
 `make container-up-direct` use it instead of the binary built into the image,

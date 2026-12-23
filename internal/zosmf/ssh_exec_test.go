@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cybersorcerer/zosmf-mcp/internal/config"
 )
@@ -130,6 +131,38 @@ func TestRunSSHSurfacesStderr(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "SSH command failed: Permission denied") {
 		t.Errorf("error = %q, want the remote stderr passed through", err)
+	}
+}
+
+// A child of ssh, such as the ProxyCommand, may outlive it and keep its output
+// open. RunSSH must not wait for that child.
+func TestRunSSHDoesNotWaitForChildrenOfSSH(t *testing.T) {
+	tests := []struct {
+		name, script, wantOut string
+		wantErr               bool
+	}{
+		{"timeout", "sleep 8 & sleep 8", "", true},
+		{"success", "echo ok; sleep 8 & exit 0", "ok", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\n"+tt.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+
+			start := time.Now()
+			out, err := RunSSH(ctx, testSSHSystem(), "zinfo")
+			if took := time.Since(start); took > 6*time.Second {
+				t.Errorf("returned after %v", took)
+			}
+			if out != tt.wantOut || (err != nil) != tt.wantErr {
+				t.Errorf("RunSSH = %q, %v; want %q, error: %v", out, err, tt.wantOut, tt.wantErr)
+			}
+		})
 	}
 }
 

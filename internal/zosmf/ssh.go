@@ -86,7 +86,12 @@ func RunSSH(ctx context.Context, cfg config.SSHSystemConfig, command string) (st
 	args = append(args, fmt.Sprintf("%s@%s", cfg.Username, cfg.Host), remoteCmd)
 
 	cmd := exec.CommandContext(ctx, "ssh", args...)
+	// As in RunSSHDetailed: a child of ssh may keep the pipes open.
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // ssh itself succeeded
+	}
 	if err != nil {
 		var stderr string
 		if exitErr, ok := err.(*exec.ExitError); ok {

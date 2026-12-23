@@ -18,6 +18,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   `zosmf_release_job` report a failed action as an error.** z/OSMF answers
   HTTP 200 in that case as well, and the tools took it for success, e.g. when
   cancelling a job that had already ended.
+- **ZOAU tools keep to their 30-second limit.** They could hang longer when a
+  child process of `ssh`, such as the jump host connection, stayed alive.
 
 ## [1.3.0] — 2026-12-22
 

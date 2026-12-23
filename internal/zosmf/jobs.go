@@ -337,8 +337,11 @@ func (c *Client) CancelJob(ctx context.Context, jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(ctx, path, reqBody)
-	return err
+	body, err := c.Put(ctx, path, reqBody)
+	if err != nil {
+		return err
+	}
+	return jobActionError(body)
 }
 
 // PurgeJob purges (deletes) a job's output.
@@ -346,8 +349,11 @@ func (c *Client) PurgeJob(ctx context.Context, jobName, jobID string) error {
 	path := fmt.Sprintf("/zosmf/restjobs/jobs/%s/%s",
 		url.PathEscape(jobName), url.PathEscape(jobID))
 
-	_, err := c.Delete(ctx, path)
-	return err
+	body, err := c.Delete(ctx, path)
+	if err != nil {
+		return err
+	}
+	return jobActionError(body)
 }
 
 // HoldJob places a job on hold.
@@ -360,8 +366,11 @@ func (c *Client) HoldJob(ctx context.Context, jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(ctx, path, reqBody)
-	return err
+	body, err := c.Put(ctx, path, reqBody)
+	if err != nil {
+		return err
+	}
+	return jobActionError(body)
 }
 
 // ReleaseJob releases a held job.
@@ -374,6 +383,32 @@ func (c *Client) ReleaseJob(ctx context.Context, jobName, jobID string) error {
 		"version": "2.0",
 	}
 
-	_, err := c.Put(ctx, path, reqBody)
-	return err
+	body, err := c.Put(ctx, path, reqBody)
+	if err != nil {
+		return err
+	}
+	return jobActionError(body)
+}
+
+// jobActionError returns the failure reported in the answer to a cancel, purge,
+// hold or release. z/OSMF sends HTTP 200 for a failed action too; it succeeded
+// only if "status" is 0.
+func jobActionError(body []byte) error {
+	if len(body) == 0 {
+		return nil
+	}
+	var feedback struct {
+		Status  json.Number `json:"status"` // accepts 0 and "0"
+		Message string      `json:"message"`
+	}
+	if err := json.Unmarshal(body, &feedback); err != nil {
+		return fmt.Errorf("parsing job feedback: %w", err)
+	}
+	if feedback.Status == "" || feedback.Status == "0" {
+		return nil
+	}
+	if feedback.Message == "" {
+		return fmt.Errorf("z/OSMF reported status %s", feedback.Status)
+	}
+	return fmt.Errorf("%s (status %s)", feedback.Message, feedback.Status)
 }

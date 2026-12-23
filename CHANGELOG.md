@@ -14,6 +14,10 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   `missing required argument: <name>`, and nothing is sent to z/OS. Before,
   `zosmf_write_dataset` called without `content` emptied the dataset and
   reported success. An empty `content` is still written.
+- **`zosmf_cancel_job`, `zosmf_purge_job`, `zosmf_hold_job` and
+  `zosmf_release_job` report a failed action as an error.** z/OSMF answers
+  HTTP 200 in that case as well, and the tools took it for success, e.g. when
+  cancelling a job that had already ended.
 
 ## [1.3.0] — 2026-12-22
 

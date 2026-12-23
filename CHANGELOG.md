@@ -8,6 +8,8 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-23
+
 ### Fixed
 
 - **A call without a required argument is refused** with
@@ -20,6 +22,19 @@ Entries for releases up to 0.5.2 were reconstructed from the commit history.
   cancelling a job that had already ended.
 - **ZOAU tools keep to their 30-second limit.** They could hang longer when a
   child process of `ssh`, such as the jump host connection, stayed alive.
+- **HTTP keeps running when the stdio client disconnects**, if both transports
+  are enabled. Before, the whole server exited. A server that a client started
+  over stdio with HTTP enabled therefore has to be stopped separately.
+- **USS files are read and written according to their file tag.** The tools now
+  look the tag up when none is given. Before, a file tagged UTF-8 or ISO8859-1
+  came back garbled, and writing it put EBCDIC into it. The same goes for USS
+  files read as resources. Known limit: in a file tagged ISO8859-1, characters
+  outside ASCII are still written as UTF-8.
+- **The HTTP transports hold up in continuous operation.** Sessions without a
+  request for 24 hours are removed, a request body may have at most 10 MB, as
+  on stdio, and a connection that does not finish its header is closed after
+  10 seconds.
+- `make lint` works with a Go release newer than the one in `go.mod`.
 
 ## [1.3.0] — 2026-12-22
 

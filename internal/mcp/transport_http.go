@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -36,12 +38,19 @@ const (
 	sessReady
 )
 
+// sessionIdleLimit is how long a session may go without a request before it is
+// removed. The client then gets a 404 and has to initialize again.
+const sessionIdleLimit = 24 * time.Hour
+
 type session struct {
-	id        string
-	createdAt time.Time
-	sseCh     chan *JSONRPCMessage // channel for server-initiated messages
-	mu        sync.Mutex
-	state     sessionState
+	id    string
+	sseCh chan *JSONRPCMessage // channel for server-initiated messages
+	mu    sync.Mutex
+	state sessionState
+
+	// Guarded by HTTPTransport.mu.
+	lastUsed time.Time
+	streams  int // open event streams; a session with one is in use
 }
 
 func NewHTTPTransport(addr string, logger *log.Logger, apiKey string) *HTTPTransport {
@@ -89,6 +98,8 @@ func (t *HTTPTransport) Run(ctx context.Context, handler MessageHandler) error {
 	server := &http.Server{
 		Addr:    t.addr,
 		Handler: requireAPIKey(t.apiKey, t.logger, mux),
+		// Drops connections that never finish a request header.
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
@@ -122,8 +133,13 @@ func (t *HTTPTransport) handleMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *HTTPTransport) handlePost(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessageBytes))
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			http.Error(w, "Request body exceeds the 10 MB limit", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "Failed to read body", http.StatusBadRequest)
 		return
 	}
@@ -260,9 +276,12 @@ func (t *HTTPTransport) requireSession(w http.ResponseWriter, r *http.Request) *
 		http.Error(w, "Missing Mcp-Session-Id header", http.StatusBadRequest)
 		return nil
 	}
-	t.mu.RLock()
+	t.mu.Lock()
 	sess, exists := t.sessions[sessionID]
-	t.mu.RUnlock()
+	if exists {
+		sess.lastUsed = time.Now()
+	}
+	t.mu.Unlock()
 	if !exists {
 		http.Error(w, "Session not found", http.StatusNotFound)
 		return nil
@@ -300,6 +319,16 @@ func (t *HTTPTransport) handleGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Streaming not supported", http.StatusInternalServerError)
 		return
 	}
+
+	t.mu.Lock()
+	sess.streams++
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		sess.streams--
+		sess.lastUsed = time.Now()
+		t.mu.Unlock()
+	}()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -346,14 +375,19 @@ func (t *HTTPTransport) handleDelete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// createSession also removes idle sessions: many clients never end theirs, and
+// the number of sessions grows only here.
 func (t *HTTPTransport) createSession() *session {
 	sess := &session{
-		id:        uuid.New().String(),
-		createdAt: time.Now(),
-		sseCh:     make(chan *JSONRPCMessage, 16),
+		id:       uuid.New().String(),
+		lastUsed: time.Now(),
+		sseCh:    make(chan *JSONRPCMessage, 16),
 	}
 
 	t.mu.Lock()
+	maps.DeleteFunc(t.sessions, func(_ string, s *session) bool {
+		return s.streams == 0 && time.Since(s.lastUsed) > sessionIdleLimit
+	})
 	t.sessions[sess.id] = sess
 	t.mu.Unlock()
 

@@ -38,6 +38,10 @@ func NewStdioTransportWithIO(reader io.Reader, writer io.Writer, logger *log.Log
 	}
 }
 
+// maxMessageBytes limits one message from a client, on every transport. It
+// leaves room for large file content.
+const maxMessageBytes = 10 * 1024 * 1024
+
 // Run returns as soon as ctx is cancelled, even while a read on stdin or a
 // tool call is still blocking; the process is about to exit then.
 func (t *StdioTransport) Run(ctx context.Context, handler MessageHandler) error {
@@ -63,8 +67,7 @@ func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) erro
 	defer calls.Wait() // stdin may close before the last response is written
 
 	scanner := bufio.NewScanner(t.reader)
-	// Allow up to 10MB per line for large spool content
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxMessageBytes)
 
 	for scanner.Scan() {
 		select {
@@ -117,7 +120,7 @@ func (t *StdioTransport) serve(ctx context.Context, handler MessageHandler) erro
 	}
 
 	// EOF on stdin — clean shutdown
-	t.logger.Println("stdin closed, shutting down")
+	t.logger.Println("stdin closed, stdio transport ended")
 	return nil
 }
 

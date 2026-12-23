@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newTestTransport wires a transport to a handler that answers every request
@@ -329,5 +330,55 @@ func TestEventStreamAcceptHeader(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, want)
 			}
 		})
+	}
+}
+
+func TestSessionsExpireWhenIdle(t *testing.T) {
+	tr := newTestTransport(t, echoHandler)
+	idle, used, streaming := openSession(t, tr), openSession(t, tr), openSession(t, tr)
+
+	ctx, closeStream := context.WithCancel(context.Background())
+	streamClosed := make(chan struct{})
+	go func() {
+		defer close(streamClosed)
+		req := httptest.NewRequest(http.MethodGet, "/mcp", nil).WithContext(ctx)
+		req.Header.Set("Mcp-Session-Id", streaming)
+		req.Header.Set("Accept", "text/event-stream")
+		tr.handleMCP(httptest.NewRecorder(), req)
+	}()
+	defer func() { closeStream(); <-streamClosed }()
+	streams := func() int {
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		return tr.sessions[streaming].streams
+	}
+	for deadline := time.Now().Add(2 * time.Second); streams() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the open event stream is not counted")
+		}
+	}
+
+	tr.mu.Lock()
+	for _, id := range []string{idle, used, streaming} {
+		tr.sessions[id].lastUsed = time.Now().Add(-sessionIdleLimit - time.Minute)
+	}
+	tr.mu.Unlock()
+	post(t, tr, `{"jsonrpc":"2.0","id":2,"method":"ping"}`, used)
+	openSession(t, tr) // a new session clears out the idle ones
+
+	for id, want := range map[string]int{idle: http.StatusNotFound, used: http.StatusOK, streaming: http.StatusOK} {
+		if rec := post(t, tr, `{"jsonrpc":"2.0","id":3,"method":"ping"}`, id); rec.Code != want {
+			t.Errorf("status = %d, want %d (idle %v, used %v)", rec.Code, want, id == idle, id == used)
+		}
+	}
+}
+
+func TestOversizedBodyIsRejected(t *testing.T) {
+	tr := newTestTransport(t, echoHandler)
+	id := openSession(t, tr)
+
+	body := `{"jsonrpc":"2.0","id":2,"method":"` + strings.Repeat("a", maxMessageBytes) + `"}`
+	if rec := post(t, tr, body, id); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413", rec.Code)
 	}
 }
